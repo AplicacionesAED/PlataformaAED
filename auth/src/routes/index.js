@@ -1,6 +1,9 @@
 // UNICO lugar que mapea rutas URL a routers de modulo. El gateway publica todo esto bajo /portal/api (y entrega el servicio sin /portal).
 const express = require('express');
-const { requireAuth } = require('../middlewares/auth');
+const { requireAuth, requireAdmin } = require('../middlewares/auth');
+const asyncHandler = require('../utils/asyncHandler');
+const { ok } = require('../utils/ApiResponse');
+const appAdminService = require('../modules/appAdmin/appAdmin.service');
 const authController = require('../modules/auth/auth.controller');
 
 const router = express.Router();
@@ -12,6 +15,9 @@ router.get('/me', requireAuth, authController.me);
 router.get('/.well-known/jwks.json', authController.jwks);
 router.use('/usuarios', require('../modules/usuario/usuario.routes'));
 router.use('/equipos', require('../modules/equipo/equipo.routes'));
+// Administracion de usuarios y roles dentro de cada app (llama a la API /portal-admin de la app).
+router.get('/apps/conexiones', requireAuth, requireAdmin, asyncHandler(async (req, res) => ok(res, await appAdminService.estado())));
+router.use('/apps/:slug/admin', require('../modules/appAdmin/appAdmin.routes'));
 router.use('/apps', require('../modules/app/app.routes'));
 router.use('/accesos', require('../modules/acceso/acceso.routes'));
 router.use('/auditoria', require('../modules/auditoria/auditoria.routes'));

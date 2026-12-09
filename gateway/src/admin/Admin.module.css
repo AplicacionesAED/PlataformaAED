@@ -1753,3 +1753,63 @@ section[aria-label] {
   align-items: baseline;
   gap: 10px;
 }
+
+/* Administracion dentro de cada app (AppGestion.jsx) */
+.opciones {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+}
+
+.opciones legend {
+  padding: 0;
+  margin-bottom: 6px;
+  font-weight: 500;
+}
+
+.opcionesGrupo {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.opcionesGrupo h4 {
+  margin: 8px 0 2px;
+  font-size: var(--text-data-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+}
+
+.opcion {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.opcion input {
+  margin-top: 3px;
+  flex: none;
+}
+
+.opcion > span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.opcion > span > .sub {
+  display: block;
+}
+
+.pestanasFicha {
+  align-self: flex-start;
+}
+
+.opciones:disabled .opcion {
+  cursor: default;
+}

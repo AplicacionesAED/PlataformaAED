@@ -84,3 +84,7 @@ Recurso Dockerfile, Base Directory `/auth`, puerto 3060, base Postgres propia. `
 ## Cliente para las apps (`cliente/portalAuth.js`)
 
 Módulo que cada app copia **idéntico** en `backend/src/utils/portalAuth.js` para verificar la sesión del portal con la llave pública (JWKS, con caché y relectura al rotar la llave). Resuelve `ok`, `sin-acceso`, `cambiar-password` o `sin-sesion` y lee el modo de `PORTAL_AUTH` (`off|optional|required`). Pruebas: `test/cliente.test.js`. Si se cambia, volver a copiarlo a todas las apps.
+
+## Administración de usuarios y roles de cada app (`/api/apps/:slug/admin`)
+
+Solo `es_admin`. El panel crea, edita, activa o desactiva a las personas dentro de cada app y edita sus roles, llamando a la API `/portal-admin` de la app (router común `cliente/portalAdmin.routes.js`, copiado idéntico en cada app, más su adaptador). Quien pierde el acceso efectivo a una app queda desactivado en ella y quien lo recupera se reactiva (`src/modules/appAdmin/sincronizacion.js`). Todo queda en la auditoría (`app.usuario.*`, `app.rol.*`). Contrato, apps y despliegue: [`../docs/ADMIN-CENTRALIZADA.md`](../docs/ADMIN-CENTRALIZADA.md). Pruebas: `test/appAdmin.test.js`.

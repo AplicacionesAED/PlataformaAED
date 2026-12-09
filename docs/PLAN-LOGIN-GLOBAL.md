@@ -212,7 +212,7 @@ Pendiente: probar el login con Microsoft real (se puede ya, entrando a `/portal/
 Resueltas las dudas que había abiertas:
 
 1. **Dominios corporativos:** solo el de AED. Esos correos entran únicamente con Microsoft; el resto usa contraseña.
-2. **Persona con acceso pero sin usuario en esa app:** se mantiene el mensaje "pide a un administrador que te cree en esta aplicación". No se crean usuarios solos.
+2. **Persona con acceso pero sin usuario en esa app:** se mantiene el mensaje "pide a un administrador que te cree en esta aplicación". No se crean usuarios solos. **Reemplazado el 2026-12-09:** usuarios y roles de cada app se administran desde el portal, ver [ADMIN-CENTRALIZADA.md](ADMIN-CENTRALIZADA.md).
 3. **Login con HubSpot de Comercial:** se mantiene dentro de esa app hasta la fase 6, cuando se revisa si se conserva o se quita.
 4. **Contraseñas temporales:** TI se las entrega a cada persona (el administrador la ve una sola vez en pantalla). Las invitaciones por correo quedan para la fase 7.
 5. **Ubicación del código:** `Plataforma AED/auth/`, dentro del repositorio del gateway.

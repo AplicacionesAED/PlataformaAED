@@ -3,6 +3,7 @@ const sequelize = require('../../config/db');
 const ApiError = require('../../utils/ApiError');
 const { App, Acceso, Usuario, Equipo } = require('../../models');
 const auditoria = require('../auditoria/auditoria.service');
+const { conSincronizacion, miembros } = require('../appAdmin/sincronizacion');
 
 // Acceso efectivo = apps dadas directamente a la persona + apps de cualquiera de sus equipos, siempre que la persona y la
 // app esten activas. Quitar a alguien de un equipo le quita lo que ese equipo daba y conserva lo directo.
@@ -43,10 +44,14 @@ async function conceder({ appId, usuarioId, equipoId, gestionadoPor = null }, ct
   if (usuarioId != null && !(await Usuario.findByPk(usuarioId))) throw new ApiError(404, 'La persona no existe');
   if (equipoId != null && !(await Equipo.findByPk(equipoId))) throw new ApiError(404, 'El equipo no existe');
 
-  const [acceso, creado] = await Acceso.findOrCreate({
-    where: { app_id: appId, usuario_id: usuarioId ?? null, equipo_id: equipoId ?? null },
-    defaults: { gestionado_por: usuarioId != null ? gestionadoPor : null },
-  });
+  // Quien gana la app por este acceso y ya existia (inactivo) en ella vuelve a quedar activo (ver appAdmin/sincronizacion.js).
+  const afectados = async () => (usuarioId != null ? [usuarioId] : miembros(equipoId));
+  const [acceso, creado] = await conSincronizacion(afectados, ctx, () =>
+    Acceso.findOrCreate({
+      where: { app_id: appId, usuario_id: usuarioId ?? null, equipo_id: equipoId ?? null },
+      defaults: { gestionado_por: usuarioId != null ? gestionadoPor : null },
+    })
+  );
   if (!creado && gestionadoPor && usuarioId != null && acceso.gestionado_por !== gestionadoPor) {
     await acceso.update({ gestionado_por: gestionadoPor });
   }
@@ -59,7 +64,8 @@ async function conceder({ appId, usuarioId, equipoId, gestionadoPor = null }, ct
 async function revocar(id, ctx) {
   const acceso = await Acceso.findByPk(id, { include: [{ model: App, as: 'app' }] });
   if (!acceso) throw new ApiError(404, 'El acceso no existe');
-  await acceso.destroy();
+  // Quien pierde la app del todo queda desactivado en ella (ver appAdmin/sincronizacion.js).
+  await conSincronizacion(async () => (acceso.usuario_id != null ? [acceso.usuario_id] : miembros(acceso.equipo_id)), ctx, () => acceso.destroy());
   await auditoria.registrar({
     ...ctx,
     accion: 'acceso.revocar',

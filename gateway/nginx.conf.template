@@ -91,6 +91,12 @@ server {
     # path de las cookies: la de sesion (portal_session) debe valer en TODO el dominio para que la vean las apps, y la de
     # renovacion ya trae su ruta (/portal/api/auth) puesta por el propio servicio (PORTAL_REFRESH_COOKIE_PATH).
     # Sin PORTAL_AUTH_UPSTREAM definida, nginx no arranca (queda vacia en el proxy_pass): definirla ANTES de redeployar.
+    # La API de administracion de usuarios y roles de cada app (/portal-admin, ver docs/ADMIN-CENTRALIZADA.md) solo la llama
+    # el servicio del portal por el dominio directo de la app (PORTAL_APP_<SLUG>_URL): por el gateway no se publica.
+    location ~ ^/[^/]+/api/(v1/)?portal-admin(/|$) {
+        return 404;
+    }
+
     location /portal/ {
         proxy_read_timeout 60s;
         proxy_pass https://${PORTAL_AUTH_UPSTREAM}/;

@@ -11,6 +11,7 @@ import { useAbrirPersona, useDatos } from './datos.jsx';
 import { Avatar, IconoApp, IconoEquipo, MiniEquipo, colorApp } from './colores.jsx';
 import { SelectorEquipo } from './Selector.jsx';
 import { UsoDeApp } from './Uso.jsx';
+import { EditorPersonaApp, PersonasEnApp, RolesDeApp, useAdminApp, useConexiones } from './AppGestion.jsx';
 import { enLinea } from './useCarga.js';
 import { APPS } from '../apps.js';
 import s from './Admin.module.css';
@@ -18,8 +19,12 @@ import s from './Admin.module.css';
 const textoPersona = (u) => `${u.nombre} ${u.email}`;
 
 // Quien entra a una app: equipos con acceso, personas con acceso directo y el total que resulta.
-function FichaApp({ app, onCerrar }) {
+function FichaApp({ app, conectada, onCerrar }) {
   const ix = useDatos();
+  // Con la administracion conectada, dar acceso pide el rol en la app y la crea ahi (AppGestion.jsx).
+  const admin = useAdminApp(app, conectada);
+  const [vista, setVista] = useState('acceso'); // acceso | personas | roles
+  const [dandoAcceso, setDandoAcceso] = useState(null); // persona del portal
   const abrirPersona = useAbrirPersona();
   const [equipoNuevo, setEquipoNuevo] = useState('');
   const [error, setError] = useState(null);
@@ -104,6 +109,27 @@ function FichaApp({ app, onCerrar }) {
         </div>
       )}
 
+      <div className={`${s.chips} ${s.pestanasFicha}`} role="tablist" aria-label={`Secciones de ${app.nombre}`}>
+        {[
+          ['acceso', 'Acceso'],
+          ['personas', `Personas en ${app.nombre}`],
+          ['roles', 'Roles'],
+        ].map(([v, nombre]) => (
+          <button key={v} type="button" role="tab" aria-selected={vista === v} aria-pressed={vista === v} className={s.chip} onClick={() => setVista(v)}>
+            {nombre}
+          </button>
+        ))}
+      </div>
+      {vista !== 'acceso' && !conectada && (
+        <Aviso tipo="info">
+          {app.nombre} todavía no está conectada a la administración del portal: sus usuarios y roles se siguen manejando dentro de la aplicación.
+        </Aviso>
+      )}
+      {vista === 'personas' && conectada && <PersonasEnApp app={app} admin={admin} />}
+      {vista === 'roles' && conectada && <RolesDeApp app={app} admin={admin} />}
+
+      {vista === 'acceso' && (
+      <>
       <UsoDeApp app={app} />
 
       <section className={s.fichaSeccion} aria-labelledby="app-equipos">
@@ -167,7 +193,7 @@ function FichaApp({ app, onCerrar }) {
           etiqueta={`Buscar persona para dar acceso a ${app.nombre}`}
           placeholder="Dar acceso a una persona…"
           icono={UserPlus}
-          onElegir={(p) => tras(api.post('/accesos', { appId: app.id, usuarioId: p.id }))}
+          onElegir={(p) => (conectada && admin.esquema ? setDandoAcceso(p) : tras(api.post('/accesos', { appId: app.id, usuarioId: p.id })))}
         />
         <ListaPaginada
           items={directas}
@@ -206,6 +232,27 @@ function FichaApp({ app, onCerrar }) {
         />
       </section>
 
+      {conectada && (
+        <p className={s.sub}>
+          Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin rol: asígnaselo en la pestaña Personas en {app.nombre}. Quien pierde el acceso queda desactivado en {app.nombre}.
+        </p>
+      )}
+      </>
+      )}
+
+      {dandoAcceso && (
+        <EditorPersonaApp
+          app={app}
+          esquema={admin.esquema}
+          persona={dandoAcceso}
+          usuarioApp={admin.usuarios.find((u) => u.email.toLowerCase() === dandoAcceso.email.toLowerCase()) ?? null}
+          darAcceso
+          onCerrar={() => setDandoAcceso(null)}
+          onGuardado={async () => {
+            await Promise.all([ix.recargar(), admin.recargar()]);
+          }}
+        />
+      )}
       {lote?.tipo === 'quitar' && <QuitarDirectos app={app} personas={lote.personas} onCerrar={() => setLote(null)} />}
       {lote?.tipo === 'equipo' && <PasarAEquipo app={app} personas={lote.personas} onCerrar={() => setLote(null)} />}
       {lote?.tipo === 'agregar' && (
@@ -259,6 +306,7 @@ function FichaApp({ app, onCerrar }) {
 export default function AplicacionesTab() {
   const ix = useDatos();
   const [abierta, setAbierta] = useState(null);
+  const conexiones = useConexiones();
 
   const resumen = useMemo(() => {
     if (!ix.datos) return [];
@@ -339,7 +387,7 @@ export default function AplicacionesTab() {
         </div>
       </section>
 
-      {app && <FichaApp key={app.id} app={app} onCerrar={() => setAbierta(null)} />}
+      {app && <FichaApp key={app.id} app={app} conectada={Boolean(conexiones?.get(app.slug))} onCerrar={() => setAbierta(null)} />}
     </>
   );
 }

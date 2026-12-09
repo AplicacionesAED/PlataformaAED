@@ -4,6 +4,7 @@ const { generateRandomPassword } = require('../../utils/passwordRules');
 const { normalizarEmail, esDominioCorporativo } = require('../../utils/identidad');
 const { Usuario, Equipo } = require('../../models');
 const auditoria = require('../auditoria/auditoria.service');
+const { conSincronizacion } = require('../appAdmin/sincronizacion');
 const authService = require('../auth/auth.service');
 
 const INCLUIR_EQUIPOS = [{ model: Equipo, as: 'equipos', attributes: ['id', 'nombre'], through: { attributes: [] } }];
@@ -74,7 +75,8 @@ async function actualizar(id, { nombre, activo, esAdmin }, ctx) {
   if (activo !== undefined) cambios.activo = activo;
   if (esAdmin !== undefined) cambios.es_admin = esAdmin;
   const detalle = auditoria.cambiosConAntes(usuario, cambios);
-  await usuario.update(cambios);
+  // Desactivarla la desactiva en las apps conectadas; reactivarla las reactiva (ver appAdmin/sincronizacion.js).
+  await conSincronizacion(activo !== undefined ? [usuario.id] : [], ctx, () => usuario.update(cambios));
 
   // Desactivar corta las sesiones abiertas: el acceso se pierde en menos de lo que dura el token de acceso.
   if (activo === false) await authService.revocarSesiones(usuario.id);

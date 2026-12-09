@@ -2,6 +2,7 @@ const ApiError = require('../../utils/ApiError');
 const sequelize = require('../../config/db');
 const { Equipo, EquipoMiembro, Usuario } = require('../../models');
 const auditoria = require('../auditoria/auditoria.service');
+const { conSincronizacion } = require('../appAdmin/sincronizacion');
 
 const INCLUIR_MIEMBROS = [{ model: Usuario, as: 'miembros', attributes: ['id', 'email', 'nombre'], through: { attributes: [] } }];
 
@@ -43,7 +44,7 @@ async function actualizar(id, { nombre, descripcion }, ctx) {
 // Sus accesos y membresias se van en cascada: las personas pierden lo que ese equipo les daba.
 async function eliminar(id, ctx) {
   const equipo = await obtener(id);
-  await equipo.destroy();
+  await conSincronizacion(equipo.miembros.map((m) => m.id), ctx, () => equipo.destroy());
   await auditoria.registrar({ ...ctx, accion: 'equipo.eliminar', entidad: 'equipo', entidadId: id, detalle: { nombre: equipo.nombre } });
 }
 
@@ -56,10 +57,12 @@ async function fijarMiembros(id, usuarioIds, ctx) {
   const quitados = [...antes].filter((u) => !ids.includes(u));
   if (ids.length && (await Usuario.count({ where: { id: ids } })) !== ids.length) throw new ApiError(404, 'Alguna de las personas no existe');
 
-  await sequelize.transaction(async (transaction) => {
-    await EquipoMiembro.destroy({ where: { equipo_id: id }, transaction });
-    await EquipoMiembro.bulkCreate(ids.map((usuario_id) => ({ equipo_id: id, usuario_id })), { transaction });
-  });
+  await conSincronizacion([...agregados, ...quitados], ctx, () =>
+    sequelize.transaction(async (transaction) => {
+      await EquipoMiembro.destroy({ where: { equipo_id: id }, transaction });
+      await EquipoMiembro.bulkCreate(ids.map((usuario_id) => ({ equipo_id: id, usuario_id })), { transaction });
+    })
+  );
   await auditoria.registrar({ ...ctx, accion: 'equipo.miembros', entidad: 'equipo', entidadId: id, detalle: { usuarioIds: ids, agregados, quitados } });
   return serializar(await obtener(id));
 }

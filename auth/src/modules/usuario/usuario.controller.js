@@ -3,7 +3,7 @@ const { ok, created } = require('../../utils/ApiResponse');
 const service = require('./usuario.service');
 const uso = require('../uso/uso.service');
 
-const ctx = (req) => ({ actorId: req.usuario.id, ip: req.ip });
+const ctx = (req) => ({ actorId: req.usuario.id, actorEmail: req.usuario.email, ip: req.ip });
 
 const listar = asyncHandler(async (req, res) => ok(res, await service.listar()));
 const actividad = asyncHandler(async (req, res) => ok(res, await service.actividad()));
