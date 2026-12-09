@@ -2294,6 +2294,17 @@ section[aria-label] {
   gap: var(--space-sm);
 }
 
+/* Con un solo grupo (p. ej. Contrataciones), la caja usa todo el ancho y reparte sus funcionalidades en columnas. */
+.gruposFunc:has(> .grupoFunc:only-child) {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.grupoFuncOpciones {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  column-gap: 24px;
+}
+
 .grupoFunc {
   display: flex;
   flex-direction: column;

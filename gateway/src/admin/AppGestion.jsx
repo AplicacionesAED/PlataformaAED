@@ -82,16 +82,18 @@ function GrupoFuncionalidades({ nombre, lista, marcadas, heredadas, onCambiar })
           {n} de {lista.length}
         </span>
       </label>
-      {lista.map((f) => (
-        <label key={f.clave} className={s.opcion}>
-          <input type="checkbox" checked={tiene(f.clave)} disabled={heredadas.has(f.clave)} onChange={() => alternar(f.clave)} />
-          <span>
-            {f.nombre}
-            {heredadas.has(f.clave) && <span className={s.sub}>Ya la tiene por su rol</span>}
-            {f.descripcion && <span className={s.sub}>{f.descripcion}</span>}
-          </span>
-        </label>
-      ))}
+      <div className={s.grupoFuncOpciones}>
+        {lista.map((f) => (
+          <label key={f.clave} className={s.opcion}>
+            <input type="checkbox" checked={tiene(f.clave)} disabled={heredadas.has(f.clave)} onChange={() => alternar(f.clave)} />
+            <span>
+              {f.nombre}
+              {heredadas.has(f.clave) && <span className={s.sub}>Ya la tiene por su rol</span>}
+              {f.descripcion && <span className={s.sub}>{f.descripcion}</span>}
+            </span>
+          </label>
+        ))}
+      </div>
     </div>
   );
 }
