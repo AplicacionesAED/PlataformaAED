@@ -4,6 +4,7 @@ import Encabezado, { AccionEncabezado } from '../Encabezado.jsx';
 import PersonasTab from './PersonasTab.jsx';
 import EquiposTab from './EquiposTab.jsx';
 import AplicacionesTab from './AplicacionesTab.jsx';
+import PaginaApp from './PaginaApp.jsx';
 import AuditoriaTab from './AuditoriaTab.jsx';
 import FichaPersona from './FichaPersona.jsx';
 import { AdminDatos, useDatos } from './datos.jsx';
@@ -70,6 +71,7 @@ export default function AdminPage() {
           <Route path="personas" element={<PersonasTab />} />
           <Route path="equipos" element={<EquiposTab />} />
           <Route path="aplicaciones" element={<AplicacionesTab />} />
+          <Route path="aplicaciones/:slug" element={<PaginaApp />} />
           <Route path="accesos" element={<Navigate to="/admin/aplicaciones" replace />} />
           <Route path="auditoria" element={<AuditoriaTab alertas={alertas} />} />
           <Route path="*" element={<Navigate to="personas" replace />} />

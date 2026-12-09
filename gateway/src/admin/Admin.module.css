@@ -1264,6 +1264,7 @@ section[aria-label] {
 
 .filaEquipo {
   display: grid;
+  text-decoration: none;
   grid-template-columns: auto minmax(0, 1fr) auto 160px auto;
   align-items: center;
   gap: var(--space-md);
@@ -1806,10 +1807,787 @@ section[aria-label] {
   display: block;
 }
 
-.pestanasFicha {
-  align-self: flex-start;
-}
-
 .opciones:disabled .opcion {
   cursor: default;
+}
+
+/* ---------- Pagina de una aplicacion (PaginaApp.jsx) ---------- */
+
+.volver {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  align-self: flex-start;
+  min-height: 32px;
+  margin-bottom: -8px;
+  font-size: var(--text-data-size);
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+  text-decoration: none;
+}
+
+.volver:hover {
+  color: var(--color-primary);
+}
+
+.volver:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Cabecera con la identidad de la app: un tinte suave de su color (excepcion de color de /admin en DESIGN.md). */
+.appCabecera {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-md) 20px;
+  padding: 22px 24px;
+  border: 1px solid color-mix(in srgb, var(--c) 22%, var(--color-border));
+  border-radius: var(--radius-lg);
+  background:
+    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c) 12%, white) 0%, transparent 60%),
+    #fff;
+}
+
+.appCabecera > .iconoApp {
+  width: 60px;
+  height: 60px;
+  border-radius: 16px;
+}
+
+.appCabeceraTexto {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.appCabeceraArea {
+  font-size: var(--text-label-size);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: color-mix(in srgb, var(--c) 70%, var(--color-ink));
+}
+
+.appCabeceraNombre {
+  margin: 0;
+  font-size: var(--text-headline-size);
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--color-ink);
+}
+
+.appCabeceraEstados {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.appCabeceraAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.pildoraPunto {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.pildoraPunto::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--color-accent-vibrant);
+  box-shadow: 0 0 0 1px color-mix(in srgb, #067647 35%, transparent);
+}
+
+/* Enlace con forma de boton secundario (abrir la aplicacion). */
+.botonEnlace {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: #fff;
+  font-weight: 600;
+  color: var(--color-ink);
+  white-space: nowrap;
+  transition:
+    border-color var(--duration-fast) var(--ease-standard),
+    color var(--duration-fast) var(--ease-standard);
+}
+
+.botonEnlace:hover {
+  border-color: var(--color-primary);
+  color: var(--color-primary);
+}
+
+.botonEnlace:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 2px;
+}
+
+.noConectada {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 14px 18px;
+  border: 1px dashed var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  color: var(--color-ink-secondary);
+  font-size: var(--text-data-size);
+}
+
+.noConectada svg {
+  flex: none;
+  margin-top: 1px;
+  color: var(--color-ink-muted);
+}
+
+.noConectada strong {
+  display: block;
+  margin-bottom: 2px;
+  font-size: var(--text-body-size);
+  color: var(--color-ink);
+}
+
+.resumenEquipos {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.resumenEquipos .resumenNota {
+  flex-basis: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Pestañas de la pagina: subrayadas (DESIGN.md, Section Navigation), distintas de las de arriba del panel. */
+.pestanasApp {
+  display: flex;
+  gap: 4px;
+  border-bottom: 1px solid var(--color-border);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.pestanaApp {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: none;
+  font: inherit;
+  font-weight: 600;
+  color: var(--color-ink-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    color var(--duration-fast) var(--ease-standard),
+    border-color var(--duration-fast) var(--ease-standard);
+}
+
+.pestanaApp:hover {
+  color: var(--color-ink);
+}
+
+.pestanaApp[aria-selected='true'] {
+  color: var(--color-ink);
+  border-bottom-color: var(--color-primary);
+}
+
+.pestanaApp:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+  border-radius: var(--radius-sm);
+}
+
+/* Equipos que dan acceso: filas de la tarjeta. */
+.equiposApp {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.equiposApp li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px 16px 12px 22px;
+  border-top: 1px solid var(--color-border);
+}
+
+.equiposAppTexto {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.equiposAppTexto strong {
+  font-weight: 600;
+}
+
+/* Personas: la tabla y, al editar, el panel a su derecha dentro de la misma pagina. */
+.conPanel {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.conPanelAbierto {
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+}
+
+.personasApp {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.conPanelPrincipal {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.panelLateral {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  box-shadow: var(--shadow-floating);
+  outline: none;
+  animation: entrarPanel var(--duration-standard) var(--ease-standard);
+}
+
+@keyframes entrarPanel {
+  from {
+    transform: translateX(16px);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .panelLateral {
+    animation: none;
+  }
+}
+
+.panelLateralCabeza,
+.rolEditorCabeza {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 16px 12px 14px 20px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.panelLateralIcono {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-md);
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+}
+
+.panelLateralTitulos {
+  flex: 1;
+  min-width: 0;
+  padding-top: 2px;
+}
+
+.panelLateralTitulos h3 {
+  font-size: var(--text-title-size);
+  font-weight: 600;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
+.panelLateralTitulos p {
+  margin-top: 2px;
+  font-size: var(--text-data-size);
+  color: var(--color-ink-muted);
+  overflow-wrap: anywhere;
+}
+
+.panelLateralCuerpo {
+  flex: 1;
+  min-height: 0;
+  padding: 18px 20px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.panelLateralPie,
+.rolEditorPie {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-sm);
+  padding: 12px 20px;
+  border-top: 1px solid var(--color-border);
+  background: var(--color-surface);
+  border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+}
+
+.accionesCabeza {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+  margin-left: auto;
+}
+
+.tablaApp {
+  min-width: 820px;
+}
+
+.tablaApp td {
+  padding-block: 10px;
+}
+
+.filaApagada > td:not(.celdaAcciones):not(.celdaMarca) {
+  opacity: 0.6;
+}
+
+.tabla tbody tr.filaMarcada {
+  background: color-mix(in srgb, var(--color-primary) 6%, white);
+}
+
+.tabla tbody tr.filaEditando {
+  background: var(--color-info-surface);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.celdaAcceso {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.celdaUso {
+  display: flex;
+  flex-direction: column;
+}
+
+/* Acciones siempre a la vista: la columna queda fija a la derecha cuando la tabla se desplaza en horizontal. */
+.tablaApp .celdaAcciones {
+  position: sticky;
+  right: 0;
+  width: 1%;
+  padding-left: 8px;
+  padding-right: 12px;
+  background: #fff;
+  box-shadow: -1px 0 0 var(--color-border);
+}
+
+.tablaApp thead .celdaAcciones {
+  background: var(--color-surface);
+}
+
+.tablaApp tbody tr:hover .celdaAcciones {
+  background: var(--color-surface-hover);
+}
+
+.tablaApp tbody tr.filaMarcada .celdaAcciones {
+  background: color-mix(in srgb, var(--color-primary) 6%, white);
+}
+
+.tablaApp tbody tr.filaEditando .celdaAcciones {
+  background: var(--color-info-surface);
+}
+
+.tablaApp .personaCelda .sub {
+  max-width: 250px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.filtrosApp {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+.filtrosApp .buscador {
+  flex: 1 1 240px;
+  max-width: 340px;
+}
+
+.paginaApp {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+/* Solo la pagina de una app usa todo el ancho de la ventana (con el padding normal): tabla y panel caben lado a lado. */
+.main:has(> .paginaApp) {
+  max-width: none;
+}
+
+/* Con el panel abierto la columna de uso se oculta para que la tabla quepa sin desplazarse. */
+.conPanelAbierto .colUso {
+  display: none;
+}
+
+.conPanelAbierto .tablaApp .personaCelda .sub {
+  max-width: 190px;
+}
+
+.celdaAcceso > span {
+  white-space: normal;
+}
+
+.accionesFila {
+  display: flex;
+  justify-content: flex-end;
+  gap: 2px;
+}
+
+/* Funcionalidades agrupadas: una caja por grupo, con su casilla de grupo (todas, ninguna o a medias). */
+.gruposFunc {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: var(--space-sm);
+}
+
+.grupoFunc {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 14px 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.grupoFuncCabeza {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  margin-bottom: 2px;
+  border-bottom: 1px solid var(--color-border);
+  font-size: var(--text-data-size);
+  font-weight: 600;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+
+.grupoFuncCabeza > span:nth-child(2) {
+  flex: 1;
+}
+
+.grupoFunc .opcion,
+.grupoFuncCabeza input {
+  accent-color: var(--color-primary);
+}
+
+/* Roles: lista a la izquierda, editor a la derecha. */
+.roles {
+  display: grid;
+  grid-template-columns: minmax(240px, 300px) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.main section.rolesLista,
+.rolesLista {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+  overflow: hidden;
+}
+
+.rolesListaCabeza {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-sm);
+  padding: 12px 12px 12px 18px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.rolesListaCabeza h3 {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.rolesListaCabeza button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--text-data-size);
+}
+
+.rolesListaNota {
+  padding: 10px 18px;
+  font-size: var(--text-data-size);
+  color: var(--color-ink-muted);
+}
+
+.rolesItems {
+  list-style: none;
+  margin: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rolItem {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  min-height: 52px;
+  padding: 8px 12px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: none;
+  font: inherit;
+  color: var(--color-ink);
+  text-align: left;
+  cursor: pointer;
+  transition: background var(--duration-fast) var(--ease-standard);
+}
+
+.rolItem:hover {
+  background: var(--color-surface-hover);
+}
+
+.rolItem[aria-current='true'] {
+  background: var(--color-surface-sunken);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.rolItem[aria-current='true'] strong {
+  color: var(--color-primary);
+}
+
+.rolItem:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: -2px;
+}
+
+.rolItemNuevo {
+  cursor: default;
+  background: var(--color-info-surface);
+  box-shadow: inset 3px 0 0 var(--color-primary);
+}
+
+.rolItemTexto {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+}
+
+.rolItemTexto strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.rolItemMarcas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.rolCandado {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  background: var(--color-info-surface);
+  color: var(--color-primary);
+}
+
+.rolEditor {
+  position: sticky;
+  top: 16px;
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: #fff;
+}
+
+.rolEditorCabeza {
+  align-items: center;
+}
+
+.rolEditorCuerpo {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-md);
+  padding: 20px 22px 28px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.rolEditorNombre {
+  max-width: 420px;
+}
+
+.rolEditorPie {
+  flex: none;
+  justify-content: flex-start;
+}
+
+@media (max-width: 1100px) {
+  /* Sin espacio para la tabla y el panel juntos: el panel flota sobre la pagina pegado a la derecha. */
+  .conPanelAbierto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .panelLateral {
+    position: fixed;
+    inset: 0 0 0 auto;
+    z-index: var(--z-modal);
+    width: min(440px, 100vw);
+    max-height: none;
+    border-radius: 0;
+    box-shadow: var(--shadow-modal);
+  }
+
+  .panelLateralPie {
+    border-radius: 0;
+  }
+}
+
+@media (max-width: 860px) {
+  .roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .main section.rolesLista,
+  .rolesLista {
+    position: static;
+  }
+
+  /* Una sola columna: el editor sigue el flujo de la pagina, sin scroll propio. */
+  .rolEditor {
+    position: static;
+    max-height: none;
+  }
+
+  .rolEditorCuerpo {
+    overflow: visible;
+  }
+}
+
+@media (max-width: 640px) {
+  .appCabecera {
+    padding: 18px;
+  }
+
+  .appCabeceraAcciones {
+    width: 100%;
+  }
+
+  .appCabeceraAcciones > * {
+    flex: 1;
+    justify-content: center;
+  }
+
+  /* Las pestañas se apilan: una por linea, la elegida marcada a la izquierda. */
+  .pestanasApp {
+    flex-direction: column;
+    gap: 2px;
+    padding: 4px;
+    border: 1px solid var(--color-border);
+    border-radius: var(--radius-md);
+    background: #fff;
+  }
+
+  .pestanaApp {
+    justify-content: space-between;
+    margin: 0;
+    border-bottom: 0;
+    border-radius: var(--radius-sm);
+  }
+
+  .pestanaApp[aria-selected='true'] {
+    background: var(--color-surface-sunken);
+    box-shadow: inset 3px 0 0 var(--color-primary);
+  }
+
+  .accionesCabeza {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .accionesCabeza > * {
+    flex: 1;
+  }
+
+  .filtrosApp .buscador {
+    max-width: none;
+  }
+
+  .main .paginaApp section.resumen {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .paginaApp .resumenCelda {
+    padding: 14px 16px;
+  }
+
+  .paginaApp .resumenValor {
+    font-size: 1.5rem;
+  }
+
+  .tablaApp .personaCelda .sub {
+    max-width: 170px;
+  }
+
+  .rolEditorCuerpo {
+    padding: 16px;
+  }
+
+  .rolEditorPie {
+    padding: 12px 16px;
+  }
 }

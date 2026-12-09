@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { CircleAlert, KeyRound, Pencil, Plus, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
 import { api } from '../api/client.js';
-import { Aviso, Button, Campo, Cargando, Insignia, Modal } from '../components/ui.jsx';
-import ListaPaginada from './ListaPaginada.jsx';
-import { useAbrirPersona, useDatos } from './datos.jsx';
-import { Avatar } from './colores.jsx';
+import { Aviso, BotonIcono, Button, Campo, Cargando, Insignia, Modal } from '../components/ui.jsx';
+import BuscarPersona from './BuscarPersona.jsx';
+import { AgregarVarios, PasarAEquipo, QuitarDirectos } from './AccionesLote.jsx';
+import { coincide, normalizar, useAbrirPersona, useDatos } from './datos.jsx';
+import { Avatar, MiniEquipo } from './colores.jsx';
+import { formatoMinutos } from './Uso.jsx';
+import { enLinea, formatoRelativo } from './useCarga.js';
 import s from './Admin.module.css';
 
 // Administracion de usuarios y roles DENTRO de cada app (los datos viven en la app; el portal los lee y escribe por
-// /portal/api/apps/:slug/admin, ver docs/ADMIN-CENTRALIZADA.md). La ficha de la aplicacion usa estas piezas.
+// /portal/api/apps/:slug/admin, ver docs/ADMIN-CENTRALIZADA.md). La pagina de cada aplicacion (PaginaApp.jsx) usa estas piezas.
 
 // Que apps tienen la administracion conectada (URL y llave configuradas en el servicio del portal).
 export function useConexiones() {
@@ -55,27 +58,58 @@ const grupos = (funcionalidades) => {
   return [...mapa.entries()];
 };
 
+// Un grupo de funcionalidades con su casilla de grupo: marcada si estan todas, a medias si solo algunas. La casilla del grupo
+// no toca las heredadas del rol (esas no se pueden quitar aqui).
+function GrupoFuncionalidades({ nombre, lista, marcadas, heredadas, onCambiar }) {
+  const ref = useRef(null);
+  const tiene = (clave) => heredadas.has(clave) || marcadas.includes(clave);
+  const n = lista.filter((f) => tiene(f.clave)).length;
+  const todas = n === lista.length;
+  const aMedias = n > 0 && !todas;
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = aMedias;
+  }, [aMedias]);
+  const libres = lista.filter((f) => !heredadas.has(f.clave)).map((f) => f.clave);
+  const alternarGrupo = () => onCambiar(todas ? marcadas.filter((c) => !libres.includes(c)) : [...new Set([...marcadas, ...libres])]);
+  const alternar = (clave) => onCambiar(marcadas.includes(clave) ? marcadas.filter((c) => c !== clave) : [...marcadas, clave]);
+
+  return (
+    <div className={s.grupoFunc}>
+      <label className={s.grupoFuncCabeza}>
+        <input ref={ref} type="checkbox" checked={todas} disabled={!libres.length} onChange={alternarGrupo} aria-label={`Todas las de ${nombre}`} />
+        <span>{nombre}</span>
+        <span className={s.chipTotal}>
+          {n} de {lista.length}
+        </span>
+      </label>
+      {lista.map((f) => (
+        <label key={f.clave} className={s.opcion}>
+          <input type="checkbox" checked={tiene(f.clave)} disabled={heredadas.has(f.clave)} onChange={() => alternar(f.clave)} />
+          <span>
+            {f.nombre}
+            {heredadas.has(f.clave) && <span className={s.sub}>Ya la tiene por su rol</span>}
+            {f.descripcion && <span className={s.sub}>{f.descripcion}</span>}
+          </span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 // Casillas de funcionalidades agrupadas (rol o funcionalidades adicionales de una persona).
 function ListaFuncionalidades({ funcionalidades, marcadas, onCambiar, heredadas = new Set(), leyenda }) {
-  const alternar = (clave) => onCambiar(marcadas.includes(clave) ? marcadas.filter((c) => c !== clave) : [...marcadas, clave]);
+  const total = funcionalidades.filter((f) => heredadas.has(f.clave) || marcadas.includes(f.clave)).length;
+  const lista = grupos(funcionalidades);
   return (
     <fieldset className={s.opciones}>
-      <legend>{leyenda}</legend>
-      {grupos(funcionalidades).map(([grupo, lista]) => (
-        <div key={grupo || 'general'} className={s.opcionesGrupo}>
-          {grupo && <h4>{grupo}</h4>}
-          {lista.map((f) => (
-            <label key={f.clave} className={s.opcion}>
-              <input type="checkbox" checked={heredadas.has(f.clave) || marcadas.includes(f.clave)} disabled={heredadas.has(f.clave)} onChange={() => alternar(f.clave)} />
-              <span>
-                {f.nombre}
-                {heredadas.has(f.clave) && <span className={s.sub}>Ya la tiene por su rol</span>}
-                {f.descripcion && <span className={s.sub}>{f.descripcion}</span>}
-              </span>
-            </label>
-          ))}
-        </div>
-      ))}
+      <legend>
+        {leyenda} <span className={s.chipTotal}>· {total} de {funcionalidades.length}</span>
+      </legend>
+      <div className={s.gruposFunc}>
+        {lista.map(([grupo, fs]) => (
+          <GrupoFuncionalidades key={grupo || 'general'} nombre={grupo || (lista.length > 1 ? 'Generales' : 'Todas')} lista={fs} marcadas={marcadas} heredadas={heredadas} onCambiar={onCambiar} />
+        ))}
+      </div>
     </fieldset>
   );
 }
@@ -154,8 +188,47 @@ function CampoPropio({ app, campo, valor, onCambiar, etiquetaInicial }) {
   );
 }
 
+// Panel a la derecha DENTRO de la pagina (no un dialogo encima de otro): en pantallas anchas queda junto a la tabla y la deja
+// a la vista; en angostas ocupa toda la pantalla. Escape lo cierra.
+function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, children }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    (el.querySelector('[data-autofocus]') ?? el).focus({ preventScroll: true });
+  }, []);
+  return (
+    <aside
+      ref={ref}
+      tabIndex={-1}
+      className={s.panelLateral}
+      aria-label={titulo}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          onCerrar();
+        }
+      }}
+    >
+      <header className={s.panelLateralCabeza}>
+        {Icono && (
+          <span className={s.panelLateralIcono} aria-hidden="true">
+            <Icono size={20} strokeWidth={2} />
+          </span>
+        )}
+        <div className={s.panelLateralTitulos}>
+          <h3>{titulo}</h3>
+          {descripcion && <p>{descripcion}</p>}
+        </div>
+        <BotonIcono icono={X} etiqueta="Cerrar" onClick={onCerrar} />
+      </header>
+      <div className={s.panelLateralCuerpo}>{children}</div>
+      {pie && <footer className={s.panelLateralPie}>{pie}</footer>}
+    </aside>
+  );
+}
+
 // Crear o editar a una persona DENTRO de la app. `persona` es la del portal; `usuarioApp`, la de la app (si ya existe).
-// Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar.
+// Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar. Se muestra en el panel lateral de la pagina.
 export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, onCerrar, onGuardado }) {
   const rolesValidos = new Set(esquema.roles.map((r) => r.nombre));
   const [roles, setRoles] = useState(() => (usuarioApp?.roles ?? []).filter((r) => rolesValidos.has(r)));
@@ -190,13 +263,11 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
 
   const titulo = darAcceso ? `Dar ${app.nombre} a ${persona.nombre}` : usuarioApp ? `${persona.nombre} en ${app.nombre}` : `Crear a ${persona.nombre} en ${app.nombre}`;
   return (
-    <Modal
-      abierto
+    <PanelLateral
       onCerrar={onCerrar}
       titulo={titulo}
       descripcion={persona.email}
       icono={darAcceso || !usuarioApp ? UserPlus : Pencil}
-      ancho={560}
       pie={
         <>
           <Button variante="secundario" onClick={onCerrar}>Cancelar</Button>
@@ -206,48 +277,48 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
     >
       <div className={s.formulario}>
         {error && <Aviso>{error}</Aviso>}
-        <fieldset className={s.opciones}>
-          <legend>{esquema.rolMultiple ? 'Roles' : 'Rol'}</legend>
-          <div className={s.opcionesGrupo}>
-            {esquema.roles.map((r) => (
-              <label key={r.nombre} className={s.opcion}>
-                <input
-                  type={esquema.rolMultiple ? 'checkbox' : 'radio'}
-                  name="rol-persona"
-                  checked={roles.includes(r.nombre)}
-                  onChange={() => setRoles(esquema.rolMultiple ? (roles.includes(r.nombre) ? roles.filter((x) => x !== r.nombre) : [...roles, r.nombre]) : [r.nombre])}
-                />
-                <span>
-                  {r.nombre}
-                  {r.es_admin && <span className={s.sub}>Administrador de {app.nombre}: tiene todas las funcionalidades</span>}
-                </span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-        {esquema.usuarioCampos.map((c) => (
-          <CampoPropio key={c.clave} app={app} campo={c} valor={campos[c.clave]} etiquetaInicial={usuarioApp?.campos?.[`${c.clave}_etiqueta`]} onCambiar={(v) => setCampos((x) => ({ ...x, [c.clave]: v }))} />
-        ))}
-        {esquema.funcionalidadesPorPersona && (
-          <ListaFuncionalidades
-            leyenda="Funcionalidades adicionales (además de las de su rol)"
-            funcionalidades={esquema.funcionalidades}
-            marcadas={adicionales}
-            heredadas={heredadas}
-            onCambiar={setAdicionales}
-          />
-        )}
-        {usuarioApp && !darAcceso && (
-          <label className={s.opcion}>
-            <input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
-            <span>
-              Activa en {app.nombre}
-              <span className={s.sub}>Desactivarla aquí no le quita el acceso en el portal; para eso usa la pestaña Acceso.</span>
-            </span>
-          </label>
-        )}
+      <fieldset className={s.opciones}>
+        <legend>{esquema.rolMultiple ? 'Roles' : 'Rol'}</legend>
+        <div className={s.opcionesGrupo}>
+          {esquema.roles.map((r) => (
+            <label key={r.nombre} className={s.opcion}>
+              <input
+                type={esquema.rolMultiple ? 'checkbox' : 'radio'}
+                name="rol-persona"
+                checked={roles.includes(r.nombre)}
+                onChange={() => setRoles(esquema.rolMultiple ? (roles.includes(r.nombre) ? roles.filter((x) => x !== r.nombre) : [...roles, r.nombre]) : [r.nombre])}
+              />
+              <span>
+                {r.nombre}
+                {r.es_admin && <span className={s.sub}>Administrador de {app.nombre}: tiene todas las funcionalidades</span>}
+              </span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      {esquema.usuarioCampos.map((c) => (
+        <CampoPropio key={c.clave} app={app} campo={c} valor={campos[c.clave]} etiquetaInicial={usuarioApp?.campos?.[`${c.clave}_etiqueta`]} onCambiar={(v) => setCampos((x) => ({ ...x, [c.clave]: v }))} />
+      ))}
+      {esquema.funcionalidadesPorPersona && (
+        <ListaFuncionalidades
+          leyenda="Funcionalidades adicionales (además de las de su rol)"
+          funcionalidades={esquema.funcionalidades}
+          marcadas={adicionales}
+          heredadas={heredadas}
+          onCambiar={setAdicionales}
+        />
+      )}
+      {usuarioApp && !darAcceso && (
+        <label className={s.opcion}>
+          <input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
+          <span>
+            Activa en {app.nombre}
+            <span className={s.sub}>Desactivarla aquí no le quita el acceso en el portal; para eso usa la X de su fila.</span>
+          </span>
+        </label>
+      )}
       </div>
-    </Modal>
+    </PanelLateral>
   );
 }
 
@@ -264,14 +335,14 @@ function RolParaVarias({ app, esquema, personas, onCerrar, onGuardado }) {
     const fallas = [];
     for (const p of personas) {
       try {
-        await api.put(`/apps/${app.slug}/admin/personas/${p.persona.id}`, {
-          roles: esquema.rolMultiple ? [...new Set([...(p.app?.roles ?? []), rol])] : [rol],
-          ...(p.app && esquema.usuarioCampos.length > 0 && { campos: p.app.campos }),
-          ...(p.app && esquema.funcionalidadesPorPersona && { funcionalidades_adicionales: p.app.funcionalidades_adicionales }),
-          activo: true,
-        });
+      await api.put(`/apps/${app.slug}/admin/personas/${p.persona.id}`, {
+        roles: esquema.rolMultiple ? [...new Set([...(p.app?.roles ?? []), rol])] : [rol],
+        ...(p.app && esquema.usuarioCampos.length > 0 && { campos: p.app.campos }),
+        ...(p.app && esquema.funcionalidadesPorPersona && { funcionalidades_adicionales: p.app.funcionalidades_adicionales }),
+        activo: true,
+      });
       } catch (err) {
-        fallas.push(`${p.persona.nombre}: ${err.message}`);
+      fallas.push(`${p.persona.nombre}: ${err.message}`);
       }
       setHechas((n) => n + 1);
     }
@@ -289,108 +360,256 @@ function RolParaVarias({ app, esquema, personas, onCerrar, onGuardado }) {
       descripcion={`${personas.length} ${personas.length === 1 ? 'persona' : 'personas'}. Quien no exista en ${app.nombre} se crea con este rol.`}
       icono={ShieldCheck}
       pie={
-        <>
-          <Button variante="secundario" onClick={onCerrar}>Cerrar</Button>
-          <Button cargando={trabajando} disabled={!rol || requeridos.length > 0} onClick={aplicar}>Asignar</Button>
-        </>
+      <>
+        <Button variante="secundario" onClick={onCerrar}>Cerrar</Button>
+        <Button cargando={trabajando} disabled={!rol || requeridos.length > 0} onClick={aplicar}>Asignar</Button>
+      </>
       }
     >
       <div className={s.formulario}>
-        {requeridos.length > 0 && <Aviso tipo="info">{app.nombre} pide datos propios de cada persona ({requeridos.map((c) => c.etiqueta).join(', ')}): asígnalos una por una.</Aviso>}
-        <Campo etiqueta="Rol">
-          {(id, aria) => (
-            <select id={id} {...aria} value={rol} onChange={(e) => setRol(e.target.value)}>
-              <option value="">Elige…</option>
-              {esquema.roles.map((r) => (
-                <option key={r.nombre} value={r.nombre}>{r.nombre}</option>
-              ))}
-            </select>
-          )}
-        </Campo>
-        {esquema.rolMultiple && <p className={s.sub}>Se agrega a los roles que ya tengan.</p>}
-        {trabajando && <p className={s.sub}>{hechas} de {personas.length}…</p>}
-        {errores.length > 0 && <Aviso>{errores.join(' · ')}</Aviso>}
+      {requeridos.length > 0 && <Aviso tipo="info">{app.nombre} pide datos propios de cada persona ({requeridos.map((c) => c.etiqueta).join(', ')}): asígnalos una por una.</Aviso>}
+      <Campo etiqueta="Rol">
+        {(id, aria) => (
+          <select id={id} {...aria} value={rol} onChange={(e) => setRol(e.target.value)}>
+            <option value="">Elige…</option>
+            {esquema.roles.map((r) => (
+              <option key={r.nombre} value={r.nombre}>{r.nombre}</option>
+            ))}
+          </select>
+        )}
+      </Campo>
+      {esquema.rolMultiple && <p className={s.sub}>Se agrega a los roles que ya tengan.</p>}
+      {trabajando && <p className={s.sub}>{hechas} de {personas.length}…</p>}
+      {errores.length > 0 && <Aviso>{errores.join(' · ')}</Aviso>}
       </div>
     </Modal>
   );
 }
 
-// Pestaña "Personas en la app": cruza quien entra por el portal con las cuentas de la app.
-export function PersonasEnApp({ app, admin }) {
+const POR_PAGINA = 25;
+
+// Pestaña "Personas": cruza quien entra por el portal (acceso directo o por equipo) con las cuentas de la app. Sin la
+// administracion conectada (`esquema` null) solo muestra y maneja el acceso del portal, como antes.
+export function PersonasEnApp({ app, admin, conectada }) {
   const ix = useDatos();
   const abrirPersona = useAbrirPersona();
-  const [editando, setEditando] = useState(null); // fila
-  const [lote, setLote] = useState(null); // filas para asignar rol
+  const [panel, setPanel] = useState(null); // { tipo: 'elegir' } | { tipo: 'editar', persona, usuarioApp, darAcceso }
+  const [lote, setLote] = useState(null); // { tipo: 'rol', filas } | { tipo: 'quitar' | 'equipo', personas } | { tipo: 'agregar' }
+  const [quitandoGestionado, setQuitandoGestionado] = useState(null); // persona con acceso gestionado por una app
   const [error, setError] = useState(null);
+  const [dado, setDado] = useState(null); // persona a la que se acaba de dar la app (sin administracion conectada)
+  const [q, setQ] = useState('');
+  const [estado, setEstado] = useState('todas');
+  const [rol, setRol] = useState('');
+  const [via, setVia] = useState('');
+  const [pagina, setPagina] = useState(1);
+  const [seleccion, setSeleccion] = useState(() => new Set());
+
+  const esquema = conectada ? admin.esquema : null;
+  const accesoDe = (u) => ix.directos.get(u.id)?.get(app.id) ?? null;
+  const gestor = (u) => ix.gestionadoPor(accesoDe(u));
+  const nombreGestor = (slug) => ix.appPorSlug.get(slug)?.nombre ?? slug;
+  const sobranIds = useMemo(() => new Set(ix.redundantes(app.id).map((r) => r.persona.id)), [ix, app.id]);
 
   const filas = useMemo(() => {
-    const porCorreo = new Map(admin.usuarios.map((u) => [u.email.toLowerCase(), u]));
     const usuarios = ix.datos?.usuarios ?? [];
+    const cuentas = esquema ? admin.usuarios : [];
+    const porCorreo = new Map(cuentas.map((u) => [u.email.toLowerCase(), u]));
     const delPortal = new Map(usuarios.map((u) => [u.email.toLowerCase(), u]));
-    const lista = usuarios
-      .filter((u) => u.activo && ix.origenes(u).has(app.id))
-      .map((u) => ({ id: `p${u.id}`, persona: u, app: porCorreo.get(u.email.toLowerCase()) ?? null, conAcceso: true }));
-    admin.usuarios.forEach((a) => {
-      const p = delPortal.get(a.email.toLowerCase());
-      if (p && p.activo && ix.origenes(p).has(app.id)) return;
-      lista.push({ id: `a${a.email}`, persona: p ?? null, app: a, conAcceso: false });
-    });
+    const vistos = new Set();
+    const lista = [];
+    for (const u of usuarios) {
+      const o = ix.origenes(u).get(app.id);
+      if (!o) continue;
+      vistos.add(u.email.toLowerCase());
+      lista.push({ id: `p${u.id}`, persona: u, app: porCorreo.get(u.email.toLowerCase()) ?? null, conAcceso: u.activo, accesoId: o.accesoId, equipos: o.equipos });
+    }
+    // Cuentas de la app de gente sin acceso en el portal (no pueden entrar): se ven para desactivarlas.
+    for (const a of cuentas) {
+      if (vistos.has(a.email.toLowerCase())) continue;
+      lista.push({ id: `a${a.email}`, persona: delPortal.get(a.email.toLowerCase()) ?? null, app: a, conAcceso: false, accesoId: null, equipos: [] });
+    }
     return lista.sort((x, y) => (x.persona?.nombre ?? x.app.nombre).localeCompare(y.persona?.nombre ?? y.app.nombre, 'es'));
-  }, [admin.usuarios, ix, app.id]);
+  }, [admin.usuarios, esquema, ix, app.id]);
 
-  const sinUsuario = filas.filter((f) => f.conAcceso && !f.app);
-  const inactivosConAcceso = filas.filter((f) => f.conAcceso && f.app && !f.app.activo);
-  const sobranEnApp = filas.filter((f) => !f.conAcceso && f.app.activo);
-
-  const filtros = useMemo(
-    () => [
-      { clave: 'sin-usuario', nombre: `Sin usuario en ${app.nombre}`, fn: (f) => f.conAcceso && !f.app },
-      { clave: 'sin-acceso', nombre: 'Sin acceso en el portal', fn: (f) => !f.conAcceso && f.app.activo },
-      { clave: 'inactivos', nombre: `Inactivas en ${app.nombre}`, fn: (f) => f.app && !f.app.activo },
-      ...(admin.esquema?.roles ?? []).map((r) => ({ clave: `rol-${r.nombre}`, nombre: r.nombre, fn: (f) => Boolean(f.app?.activo && f.app.roles.includes(r.nombre)) })),
-    ],
-    [admin.esquema, app.nombre]
-  );
-
-  async function desactivarVarias(lista) {
-    setError(null);
-    try {
-      for (const f of lista) await api.post(`/apps/${app.slug}/admin/usuarios/desactivar`, { email: f.app.email });
-      await admin.recargar();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  async function reactivar(f) {
-    setError(null);
-    try {
-      await api.post(`/apps/${app.slug}/admin/usuarios/reactivar`, { email: f.app.email });
-      await admin.recargar();
-    } catch (err) {
-      setError(err.message);
-    }
-  }
-
-  if (admin.cargando && !admin.esquema) return <Cargando />;
-  if (admin.error && !admin.esquema) return <Aviso>{admin.error}</Aviso>;
   const nombre = (f) => f.persona?.nombre ?? f.app.nombre;
   const correo = (f) => f.persona?.email ?? f.app.email;
 
+  const estados = useMemo(
+    () =>
+      esquema
+      ? [
+          ['todas', 'Todas', () => true],
+          ['activas', 'Activas', (f) => Boolean(f.app?.activo)],
+          ['inactivas', 'Inactivas', (f) => Boolean(f.app && !f.app.activo)],
+          ['sin-usuario', `Sin usuario en ${app.nombre}`, (f) => f.conAcceso && !f.app],
+          ['sin-acceso', 'Sin acceso en el portal', (f) => !f.conAcceso && Boolean(f.app?.activo)],
+        ]
+      : [
+          ['todas', 'Todas', () => true],
+          ['activas', 'Activas', (f) => f.persona.activo],
+          ['inactivas', 'Inactivas', (f) => !f.persona.activo],
+          ['nunca', 'Nunca han entrado', (f) => !f.persona.ultimoLogin],
+        ],
+    [esquema, app.nombre]
+  );
+  const gestionadas = filas.filter((f) => f.accesoId && gestor(f.persona));
+  const vias = [
+    ['directo', 'Acceso directo', (f) => Boolean(f.accesoId)],
+    ['equipo', 'Por equipo', (f) => f.equipos.length > 0],
+    ['sobra', 'También por equipo (sobra el directo)', (f) => Boolean(f.persona && sobranIds.has(f.persona.id))],
+    ...(gestionadas.length
+      ? [
+        ['gestionadas', `Gestionadas por ${nombreGestor(gestor(gestionadas[0].persona))}`, (f) => Boolean(f.accesoId && gestor(f.persona))],
+        ['manuales', 'Dadas a mano', (f) => Boolean(f.accesoId && !gestor(f.persona))],
+      ]
+      : []),
+    ['sin-acceso', 'Sin acceso en el portal', (f) => !f.conAcceso],
+  ];
+
+  const n = normalizar(q.trim());
+  const fe = estados.find((e) => e[0] === estado)?.[2] ?? (() => true);
+  const fv = vias.find((v) => v[0] === via)?.[2] ?? (() => true);
+  const filtradas = filas.filter((f) => fe(f) && fv(f) && (!rol || f.app?.roles.includes(rol)) && coincide(n, nombre(f), correo(f), ...(f.app?.roles ?? [])));
+
+  if (conectada && admin.cargando && !admin.esquema) return <Cargando texto={`Cargando las personas de ${app.nombre}…`} />;
+
+  const totalPaginas = Math.max(1, Math.ceil(filtradas.length / POR_PAGINA));
+  const actual = Math.min(pagina, totalPaginas);
+  const visibles = filtradas.slice((actual - 1) * POR_PAGINA, actual * POR_PAGINA);
+  const elegidas = filas.filter((f) => seleccion.has(f.id));
+  const paginaMarcada = visibles.length > 0 && visibles.every((f) => seleccion.has(f.id));
+  const filtroMarcado = filtradas.length > 0 && filtradas.every((f) => seleccion.has(f.id));
+  const cambiar = (fn) => (valor) => {
+    fn(valor);
+    setPagina(1);
+  };
+  const alternar = (id) =>
+    setSeleccion((x) => {
+      const n = new Set(x);
+      if (n.has(id)) n.delete(id);
+      else n.add(id);
+      return n;
+    });
+  const alternarPagina = () =>
+    setSeleccion((x) => {
+      const n = new Set(x);
+      for (const f of visibles) {
+      if (paginaMarcada) n.delete(f.id);
+      else n.add(f.id);
+      }
+      return n;
+    });
+
+  const sinUsuario = esquema ? filas.filter((f) => f.conAcceso && !f.app) : [];
+  const inactivosConAcceso = esquema ? filas.filter((f) => f.conAcceso && f.app && !f.app.activo) : [];
+  const sobranEnApp = esquema ? filas.filter((f) => !f.conAcceso && f.app?.activo) : [];
+  // Personas inactivas en el portal con acceso directo dado a mano: se pueden quitar de una vez.
+  const inactivas = filas.filter((f) => f.accesoId && !f.persona.activo && !gestor(f.persona)).map((f) => f.persona);
+  const conDirecta = new Set(filas.filter((f) => f.accesoId).map((f) => f.persona.id));
+
+  const recargarTodo = () => Promise.all([ix.recargar(), conectada ? admin.recargar() : null]);
+  async function tras(promesa) {
+    setError(null);
+    try {
+      await promesa;
+      await recargarTodo();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+  const desactivarVarias = (lista) =>
+    tras(
+      (async () => {
+      for (const f of lista) await api.post(`/apps/${app.slug}/admin/usuarios/desactivar`, { email: f.app.email });
+      })()
+    );
+  const reactivar = (f) => tras(api.post(`/apps/${app.slug}/admin/usuarios/reactivar`, { email: f.app.email }));
+  function quitarDirecto(u) {
+    if (gestor(u)) setQuitandoGestionado(u);
+    else tras(api.delete(`/accesos/${accesoDe(u)}`));
+  }
+  const cerrarLote = () => {
+    setLote(null);
+    setSeleccion(new Set());
+  };
+  const editar = (f) => setPanel({ tipo: 'editar', persona: f.persona, usuarioApp: f.app, darAcceso: false });
+
+  async function elegirParaDar(p) {
+    setDado(null);
+    if (esquema) {
+      setPanel({ tipo: 'editar', persona: p, usuarioApp: admin.usuarios.find((u) => u.email.toLowerCase() === p.email.toLowerCase()) ?? null, darAcceso: true });
+      return;
+    }
+    setError(null);
+    try {
+      await api.post('/accesos', { appId: app.id, usuarioId: p.id });
+      await ix.recargar();
+      setDado(p);
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  const accesoCelda = (f) => {
+    if (!f.conAcceso) {
+      return <Insignia tono="info">{!f.persona ? 'Sin cuenta en el portal' : !f.persona.activo ? 'Inactiva en el portal' : 'Sin acceso en el portal'}</Insignia>;
+    }
+    return (
+      <span className={s.celdaAcceso}>
+      {f.accesoId && (gestor(f.persona) ? <Insignia tono="info">Gestionado por {nombreGestor(gestor(f.persona))}</Insignia> : sobranIds.has(f.persona.id) ? <Insignia tono="aviso">Directo · sobra</Insignia> : <Insignia>Directo</Insignia>)}
+      {f.equipos.map((e) => (
+        <MiniEquipo key={e.id} equipo={e} tam={24} />
+      ))}
+      </span>
+    );
+  };
+  const estadoCelda = (f) => {
+    if (!esquema) return <span className={`${s.pildora} ${f.persona.activo ? s.pildoraOk : s.pildoraNeutra}`}>{f.persona.activo ? 'Activa' : 'Inactiva'}</span>;
+    if (f.app) return <span className={`${s.pildora} ${f.app.activo ? s.pildoraOk : s.pildoraNeutra}`}>{f.app.activo ? 'Activa' : 'Inactiva'}</span>;
+    return <span className={`${s.pildora} ${s.pildoraAviso}`}>Sin usuario</span>;
+  };
+  const usoCelda = (f) => {
+    if (!f.persona) return <span className={s.ninguna}>—</span>;
+    if (enLinea(f.persona) && f.persona.ultimaAppId === app.id) return <span className={`${s.pildora} ${s.pildoraOk}`}>En línea</span>;
+    const uso = ix.usoDe(f.persona.id, app.id);
+    if (!uso) return <span className={s.ninguna}>Sin uso registrado</span>;
+    return (
+      <span className={s.celdaUso}>
+      {formatoRelativo(uso.ultima)}
+      {uso.dias30 > 0 && (
+        <span className={s.sub}>
+          {uso.dias30} {uso.dias30 === 1 ? 'día' : 'días'} · {formatoMinutos(uso.minutos30)}
+        </span>
+      )}
+      </span>
+    );
+  };
+  const acciones = (f) => (
+    <span className={s.accionesFila}>
+      {esquema && f.persona && f.conAcceso && (
+      <BotonIcono icono={f.app ? Pencil : UserPlus} etiqueta={f.app ? `Editar a ${nombre(f)} en ${app.nombre}` : `Crear a ${nombre(f)} en ${app.nombre}`} onClick={() => editar(f)} />
+      )}
+      {esquema && f.app?.activo && <BotonIcono icono={UserMinus} peligro etiqueta={`Desactivar a ${nombre(f)} en ${app.nombre}`} onClick={() => desactivarVarias([f])} />}
+      {esquema && f.app && !f.app.activo && f.conAcceso && <BotonIcono icono={UserCheck} etiqueta={`Reactivar a ${nombre(f)} en ${app.nombre}`} onClick={() => reactivar(f)} />}
+      {f.accesoId && <BotonIcono icono={X} etiqueta={`Quitar ${app.nombre} a ${nombre(f)}`} onClick={() => quitarDirecto(f.persona)} />}
+    </span>
+  );
+
+  const rolesConConteo = esquema ? esquema.roles.map((r) => [r.nombre, filas.filter((f) => f.app?.roles.includes(r.nombre)).length]) : [];
+  const conPanel = Boolean(panel);
+
   return (
-    <section className={s.fichaSeccion} aria-labelledby="app-cuentas">
-      <div className={s.fichaSeccionCabecera}>
-        <h3 id="app-cuentas">Personas en {app.nombre}</h3>
-      </div>
+    <div className={s.personasApp}>
       {error && <Aviso>{error}</Aviso>}
-      {admin.error && <Aviso>{admin.error}</Aviso>}
+      {conectada && admin.error && <Aviso>No se pudieron leer las cuentas de {app.nombre}: {admin.error}. Abajo solo se ve el acceso del portal.</Aviso>}
       {sinUsuario.length > 0 && (
         <div className={s.avisoAccion}>
           <CircleAlert size={18} aria-hidden="true" />
           <p>
             <strong>{sinUsuario.length}</strong> {sinUsuario.length === 1 ? 'persona tiene' : 'personas tienen'} acceso en el portal pero no {sinUsuario.length === 1 ? 'existe' : 'existen'} en {app.nombre}: no {sinUsuario.length === 1 ? 'puede' : 'pueden'} entrar hasta tener un rol.
           </p>
-          <Button variante="secundario" icono={ShieldCheck} onClick={() => setLote(sinUsuario)}>Asignar rol</Button>
+          <Button variante="secundario" icono={ShieldCheck} onClick={() => setLote({ tipo: 'rol', filas: sinUsuario })}>Asignar rol</Button>
         </div>
       )}
       {inactivosConAcceso.length > 0 && (
@@ -399,6 +618,7 @@ export function PersonasEnApp({ app, admin }) {
           <p>
             <strong>{inactivosConAcceso.length}</strong> con acceso en el portal {inactivosConAcceso.length === 1 ? 'está desactivada' : 'están desactivadas'} en {app.nombre}.
           </p>
+          <Button variante="secundario" onClick={() => cambiar(setEstado)('inactivas')}>Ver</Button>
         </div>
       )}
       {sobranEnApp.length > 0 && (
@@ -410,65 +630,290 @@ export function PersonasEnApp({ app, admin }) {
           <Button variante="secundario" onClick={() => desactivarVarias(sobranEnApp)}>Desactivarlas</Button>
         </div>
       )}
-      <ListaPaginada
-        items={filas}
-        etiqueta={`las personas de ${app.nombre}`}
-        vacio={`Nadie tiene acceso a ${app.nombre} ni cuenta en ella.`}
-        textoDe={(f) => `${nombre(f)} ${correo(f)} ${(f.app?.roles ?? []).join(' ')}`}
-        filtros={filtros}
-        claseDe={(f) => (f.app && !f.app.activo ? s.inactiva : '')}
-        acciones={(sel) => (
-          <>
-            <Button variante="secundario" icono={ShieldCheck} disabled={!sel.some((f) => f.persona && f.conAcceso)} onClick={() => setLote(sel.filter((f) => f.persona && f.conAcceso))}>
-              Asignar rol
-            </Button>
-            <Button variante="secundario" icono={UserMinus} disabled={!sel.some((f) => f.app?.activo)} onClick={() => desactivarVarias(sel.filter((f) => f.app?.activo))}>
-              Desactivar en {app.nombre}
-            </Button>
-          </>
-        )}
-        renderItem={(f) => (
-          <>
-            <div className={s.personaCelda}>
-              <Avatar nombre={nombre(f)} />
-              <span>
-                {f.persona ? (
-                  <button type="button" className={s.nombreBoton} onClick={() => abrirPersona(f.persona.id)}>{nombre(f)}</button>
-                ) : (
-                  <strong>{nombre(f)}</strong>
+
+      <div className={`${s.conPanel} ${conPanel ? s.conPanelAbierto : ''}`}>
+        <div className={s.conPanelPrincipal}>
+          <section aria-label={`Personas de ${app.nombre}`} className={s.tarjeta}>
+            <div className={s.tarjetaCabeza}>
+              <div>
+                <h3 className={s.tarjetaTitulo}>Quién entra a {app.nombre}</h3>
+                <p className={s.tarjetaSub}>{esquema ? `Acceso en el portal y usuario en ${app.nombre}, persona por persona.` : 'Acceso en el portal: directo o por un equipo.'}</p>
+              </div>
+              <span className={s.accionesCabeza}>
+                {inactivas.length > 0 && (
+                  <Button variante="secundario" icono={UserMinus} onClick={() => setLote({ tipo: 'quitar', personas: inactivas })}>
+                    Quitar {inactivas.length} {inactivas.length === 1 ? 'inactiva' : 'inactivas'}
+                  </Button>
                 )}
-                <span className={s.sub}>{correo(f)}</span>
-              </span>
-            </div>
-            <span className={s.filaMarcas}>
-              {f.app?.roles.map((r) => (
-                <Insignia key={r} tono={admin.esquema.roles.find((x) => x.nombre === r)?.es_admin ? 'aviso' : 'neutro'}>{r}</Insignia>
-              ))}
-              {f.conAcceso && !f.app && <Insignia tono="aviso">Sin usuario en {app.nombre}</Insignia>}
-              {f.app && !f.app.activo && <Insignia>Inactiva en {app.nombre}</Insignia>}
-              {!f.conAcceso && !f.persona && <Insignia tono="info">Sin cuenta en el portal</Insignia>}
-              {!f.conAcceso && f.persona && <Insignia tono="info">Sin acceso en el portal</Insignia>}
-              {f.conAcceso && f.app && !f.app.activo && (
-                <Button variante="secundario" icono={UserCheck} onClick={() => reactivar(f)}>Reactivar</Button>
-              )}
-              {f.persona && f.conAcceso && (
-                <Button variante="secundario" icono={f.app ? Pencil : UserPlus} onClick={() => setEditando(f)}>
-                  {f.app ? 'Editar' : 'Crear'}
+                <Button variante="secundario" icono={ClipboardList} onClick={() => setLote({ tipo: 'agregar' })}>
+                  Agregar varios
                 </Button>
+                <Button icono={UserPlus} onClick={() => { setDado(null); setPanel({ tipo: 'elegir' }); }}>
+                  Dar acceso
+                </Button>
+              </span>
+              <div className={`${s.filaCompleta} ${s.filtrosApp}`}>
+                <label className={s.buscador}>
+                  <Search size={16} aria-hidden="true" />
+                  <input type="search" placeholder="Buscar por nombre, correo o rol…" value={q} onChange={(e) => cambiar(setQ)(e.target.value)} aria-label={`Buscar en las personas de ${app.nombre}`} />
+                </label>
+                {esquema && (
+                  <label className={s.filtro}>
+                    <span className={s.soloLectores}>Rol</span>
+                    <select value={rol} onChange={(e) => cambiar(setRol)(e.target.value)} aria-label="Filtrar por rol">
+                      <option value="">Todos los roles</option>
+                      {rolesConConteo.map(([r, n]) => (
+                        <option key={r} value={r}>
+                          {r} ({n})
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
+                <label className={s.filtro}>
+                  <span className={s.soloLectores}>Acceso</span>
+                  <select value={via} onChange={(e) => cambiar(setVia)(e.target.value)} aria-label="Filtrar por cómo tiene el acceso">
+                    <option value="">Cualquier acceso</option>
+                    {vias.map(([clave, texto, fn]) => (
+                      <option key={clave} value={clave}>
+                        {texto} ({filas.filter(fn).length})
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+              <div className={s.filaCompleta}>
+                <div className={s.chips} role="group" aria-label={esquema ? `Estado en ${app.nombre}` : 'Estado en el portal'}>
+                  {estados
+                    .filter(([clave, , fn]) => clave === 'todas' || clave === estado || filas.some(fn))
+                    .map(([clave, texto, fn]) => (
+                      <button key={clave} type="button" className={s.chip} aria-pressed={estado === clave} onClick={() => cambiar(setEstado)(clave)}>
+                        {texto} <span className={s.chipTotal}>{filas.filter(fn).length}</span>
+                      </button>
+                    ))}
+                </div>
+              </div>
+            </div>
+
+            {elegidas.length > 0 && (
+              <div className={s.barraLote} role="region" aria-label="Acciones sobre las personas seleccionadas">
+                <strong>
+                  {elegidas.length} {elegidas.length === 1 ? 'seleccionada' : 'seleccionadas'}
+                </strong>
+                {!filtroMarcado && filtradas.length > visibles.length && (
+                  <Button variante="secundario" onClick={() => setSeleccion((x) => new Set([...x, ...filtradas.map((f) => f.id)]))}>
+                    Seleccionar las {filtradas.length}
+                  </Button>
+                )}
+                {esquema && (
+                  <Button variante="secundario" icono={ShieldCheck} disabled={!elegidas.some((f) => f.persona && f.conAcceso)} onClick={() => setLote({ tipo: 'rol', filas: elegidas.filter((f) => f.persona && f.conAcceso) })}>
+                    Asignar rol
+                  </Button>
+                )}
+                {esquema && (
+                  <Button variante="secundario" icono={UserMinus} disabled={!elegidas.some((f) => f.app?.activo)} onClick={() => desactivarVarias(elegidas.filter((f) => f.app?.activo))}>
+                    Desactivar en {app.nombre}
+                  </Button>
+                )}
+                <Button variante="secundario" icono={X} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'quitar', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
+                  Quitar acceso
+                </Button>
+                <Button variante="secundario" icono={Users} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'equipo', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
+                  Pasar a un equipo
+                </Button>
+                <Button variante="secundario" icono={X} onClick={() => setSeleccion(new Set())}>
+                  Quitar selección
+                </Button>
+              </div>
+            )}
+
+            <div className={s.tablaCaja}>
+              <table className={`${s.tabla} ${s.tablaApp}`}>
+                <thead>
+                  <tr>
+                    <th scope="col" className={s.celdaMarca}>
+                      <input type="checkbox" checked={paginaMarcada} onChange={alternarPagina} disabled={!visibles.length} aria-label="Seleccionar las personas de esta página" />
+                    </th>
+                    <th scope="col">Persona</th>
+                    <th scope="col">Acceso</th>
+                    {esquema && <th scope="col">{esquema.rolMultiple ? 'Roles' : 'Rol'}</th>}
+                    <th scope="col">{esquema ? `En ${app.nombre}` : 'En el portal'}</th>
+                    <th scope="col" className={s.colUso} title="Última vez que la usó; debajo, días y tiempo de uso en los últimos 30 días">Último uso</th>
+                    <th scope="col" className={s.celdaAcciones}>
+                      <span className={s.soloLectores}>Acciones</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visibles.map((f) => {
+                    const apagada = esquema ? Boolean(f.app && !f.app.activo) || !f.conAcceso : !f.persona.activo;
+                    return (
+                      <tr key={f.id} className={`${apagada ? s.filaApagada : ''} ${seleccion.has(f.id) ? s.filaMarcada : ''} ${panel?.persona && f.persona?.id === panel.persona.id ? s.filaEditando : ''}`}>
+                        <td className={s.celdaMarca}>
+                          <input type="checkbox" checked={seleccion.has(f.id)} onChange={() => alternar(f.id)} aria-label={`Seleccionar a ${nombre(f)}`} />
+                        </td>
+                        <td>
+                          <div className={s.personaCelda}>
+                            <Avatar nombre={nombre(f)} apagado={apagada} />
+                            <span>
+                              {f.persona ? (
+                                <button type="button" className={s.nombreBoton} onClick={() => abrirPersona(f.persona.id)}>{nombre(f)}</button>
+                              ) : (
+                                <strong>{nombre(f)}</strong>
+                              )}
+                              <span className={s.sub}>{correo(f)}</span>
+                            </span>
+                          </div>
+                        </td>
+                        <td>{accesoCelda(f)}</td>
+                        {esquema && (
+                          <td>
+                            {f.app?.roles.length ? (
+                              <span className={s.insignias}>
+                                {f.app.roles.map((r) => (
+                                  <Insignia key={r} tono={esquema.roles.find((x) => x.nombre === r)?.es_admin ? 'aviso' : 'neutro'}>{r}</Insignia>
+                                ))}
+                              </span>
+                            ) : (
+                              <span className={s.ninguna}>Sin rol</span>
+                            )}
+                          </td>
+                        )}
+                        <td>{estadoCelda(f)}</td>
+                        <td className={s.colUso}>{usoCelda(f)}</td>
+                        <td className={s.celdaAcciones}>{acciones(f)}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {visibles.length === 0 && (
+                <p className={s.vacio}>{filas.length ? 'Nadie coincide con la búsqueda o los filtros.' : `Nadie tiene acceso a ${app.nombre} todavía. Usa «Dar acceso» o dáselo a un equipo.`}</p>
               )}
-            </span>
-          </>
+            </div>
+
+            {filtradas.length > 0 && (
+              <nav className={s.tarjetaPie} aria-label={`Páginas de las personas de ${app.nombre}`}>
+                <span aria-live="polite">
+                  Mostrando {(actual - 1) * POR_PAGINA + 1}–{(actual - 1) * POR_PAGINA + visibles.length} de {filtradas.length} {filtradas.length === 1 ? 'persona' : 'personas'}
+                </span>
+                {totalPaginas > 1 && (
+                  <div className={s.paginas}>
+                    <Button variante="secundario" icono={ChevronLeft} disabled={actual === 1} onClick={() => setPagina(actual - 1)} aria-label="Página anterior" />
+                    <span className={s.paginaTexto}>
+                      Página {actual} de {totalPaginas}
+                    </span>
+                    <Button variante="secundario" icono={ChevronRight} disabled={actual === totalPaginas} onClick={() => setPagina(actual + 1)} aria-label="Página siguiente" />
+                  </div>
+                )}
+              </nav>
+            )}
+          </section>
+          {esquema && (
+            <p className={s.sub}>
+              Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin usuario: créalo con el lápiz de su fila o con «Asignar rol». Quien pierde el acceso queda desactivado en {app.nombre}.
+            </p>
+          )}
+        </div>
+
+        {panel?.tipo === 'elegir' && (
+          <PanelLateral
+            titulo={`Dar acceso a ${app.nombre}`}
+            descripcion={esquema ? `Elige a la persona; después eliges su rol en ${app.nombre}.` : 'Elige a la persona: recibe el acceso al instante.'}
+            icono={UserPlus}
+            onCerrar={() => setPanel(null)}
+            pie={
+              <>
+                <Button variante="secundario" icono={ClipboardList} onClick={() => { setPanel(null); setLote({ tipo: 'agregar' }); }}>
+                  Pegar varios correos
+                </Button>
+                <span className={s.empujarDerecha} />
+                <Button variante="secundario" onClick={() => setPanel(null)}>Cerrar</Button>
+              </>
+            }
+          >
+            <div className={s.formulario}>
+              {dado && <Aviso tipo="ok">{dado.nombre} ya tiene {app.nombre}. Puedes elegir a alguien más.</Aviso>}
+              <BuscarPersona
+                personas={ix.datos?.usuarios ?? []}
+                excluir={conDirecta}
+                etiqueta={`Buscar persona para dar acceso a ${app.nombre}`}
+                placeholder="Nombre o correo…"
+                icono={UserPlus}
+                onElegir={elegirParaDar}
+              />
+              <p className={s.sub}>Si muchas personas deben entrar, es mejor dar {app.nombre} a su equipo (pestaña Acceso por equipos).</p>
+            </div>
+          </PanelLateral>
         )}
-      />
-      {editando && (
-        <EditorPersonaApp app={app} esquema={admin.esquema} persona={editando.persona} usuarioApp={editando.app} onCerrar={() => setEditando(null)} onGuardado={admin.recargar} />
+        {panel?.tipo === 'editar' && esquema && (
+          <EditorPersonaApp
+            key={`${panel.persona.id}-${panel.darAcceso}`}
+            app={app}
+            esquema={esquema}
+            persona={panel.persona}
+            usuarioApp={panel.usuarioApp}
+            darAcceso={panel.darAcceso}
+            onCerrar={() => setPanel(null)}
+            onGuardado={recargarTodo}
+          />
+        )}
+      </div>
+
+      {lote?.tipo === 'rol' && <RolParaVarias app={app} esquema={esquema} personas={lote.filas} onCerrar={cerrarLote} onGuardado={admin.recargar} />}
+      {lote?.tipo === 'quitar' && <QuitarDirectos app={app} personas={lote.personas} onCerrar={cerrarLote} onHecho={() => conectada && admin.recargar()} />}
+      {lote?.tipo === 'equipo' && <PasarAEquipo app={app} personas={lote.personas} onCerrar={cerrarLote} onHecho={() => conectada && admin.recargar()} />}
+      {lote?.tipo === 'agregar' && (
+        <AgregarVarios
+          titulo={`Dar ${app.nombre} a varias personas`}
+          yaEstan={conDirecta}
+          boton="Dar acceso"
+          onAgregar={async (nuevas) => {
+            for (const p of nuevas) await api.post('/accesos', { appId: app.id, usuarioId: p.id });
+          }}
+          alTerminar={() => conectada && admin.recargar()}
+          onCerrar={cerrarLote}
+        />
       )}
-      {lote && <RolParaVarias app={app} esquema={admin.esquema} personas={lote} onCerrar={() => setLote(null)} onGuardado={admin.recargar} />}
-    </section>
+      {quitandoGestionado && (
+        <Modal
+          abierto
+          onCerrar={() => setQuitandoGestionado(null)}
+          icono={Trash2}
+          tono="peligro"
+          titulo={`Quitar ${app.nombre} a ${quitandoGestionado.nombre}`}
+          descripcion={`Este acceso lo gestiona ${nombreGestor(gestor(quitandoGestionado))}.`}
+          pie={
+            <>
+              <Button variante="secundario" onClick={() => setQuitandoGestionado(null)}>Cancelar</Button>
+              <Button
+                variante="peligro"
+                onClick={() => {
+                  const u = quitandoGestionado;
+                  setQuitandoGestionado(null);
+                  tras(api.delete(`/accesos/${accesoDe(u)}`));
+                }}
+              >
+                Quitar de todas formas
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Si la cuenta sigue activa en {nombreGestor(gestor(quitandoGestionado))}, el acceso vuelve a aparecer en su próxima sincronización. Para quitarlo
+            de forma definitiva, desactiva la cuenta en {nombreGestor(gestor(quitandoGestionado))}.
+          </p>
+        </Modal>
+      )}
+    </div>
   );
 }
 
-function EditorRol({ app, esquema, rol, onCerrar, onGuardado }) {
+const mismos = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const ordenados = (lista) => [...lista].sort();
+
+// Editor de un rol (o de uno nuevo, con `rol` null) a la derecha de la lista de roles.
+function EditorRol({ app, esquema, rol, onGuardado, onBorrado, onCancelar }) {
   const [nombre, setNombre] = useState(rol?.nombre ?? '');
   const [permisos, setPermisos] = useState(rol?.permisos ?? []);
   const [campos, setCampos] = useState(() => ({ ...(rol?.campos ?? {}) }));
@@ -483,8 +928,8 @@ function EditorRol({ app, esquema, rol, onCerrar, onGuardado }) {
       const cuerpo = { nombre: nombre.trim(), permisos, ...(esquema.rolCampos.length > 0 && { campos }) };
       if (rol) await api.put(`/apps/${app.slug}/admin/roles/${encodeURIComponent(rol.nombre)}`, cuerpo);
       else await api.post(`/apps/${app.slug}/admin/roles`, cuerpo);
-      await onGuardado();
-      onCerrar();
+      await onGuardado(cuerpo.nombre);
+      setGuardando(false);
     } catch (err) {
       setError(err.message);
       setGuardando(false);
@@ -496,8 +941,8 @@ function EditorRol({ app, esquema, rol, onCerrar, onGuardado }) {
     setError(null);
     try {
       await api.delete(`/apps/${app.slug}/admin/roles/${encodeURIComponent(rol.nombre)}`);
-      await onGuardado();
-      onCerrar();
+      setConfirmarBorrar(false);
+      await onBorrado();
     } catch (err) {
       setError(err.message);
       setGuardando(false);
@@ -505,45 +950,70 @@ function EditorRol({ app, esquema, rol, onCerrar, onGuardado }) {
     }
   }
 
+  const descartar = () => {
+    setNombre(rol?.nombre ?? '');
+    setPermisos(rol?.permisos ?? []);
+    setCampos({ ...(rol?.campos ?? {}) });
+    setError(null);
+  };
+  const cambiado = !rol || nombre !== rol.nombre || !mismos(ordenados(permisos), ordenados(rol.permisos)) || !mismos(campos, rol.campos ?? {});
   const soloLectura = Boolean(rol?.protegido) || esquema.rolesEditables === false;
-  const bloqueoBorrar = soloLectura ? 'Este rol está protegido en la aplicación.' : rol?.es_admin ? 'El rol de administrador no se puede eliminar.' : rol?.total_usuarios ? `Lo tienen ${rol.total_usuarios} ${rol.total_usuarios === 1 ? 'cuenta' : 'cuentas'}: quítaselo primero.` : null;
+  const bloqueoBorrar = soloLectura ? 'Este rol está protegido en la aplicación.' : rol?.es_admin ? 'El rol de administrador no se puede eliminar.' : rol?.total_usuarios ? `Lo tienen ${rol.total_usuarios} ${rol.total_usuarios === 1 ? 'persona' : 'personas'}: quítaselo primero.` : null;
   return (
-    <Modal
-      abierto
-      onCerrar={onCerrar}
-      titulo={rol ? `Rol ${rol.nombre}` : `Nuevo rol en ${app.nombre}`}
-      icono={KeyRound}
-      ancho={620}
-      lateral
-      pie={
-        <>
-          {rol && !soloLectura && (
+    <section className={s.rolEditor} aria-label={rol ? `Rol ${rol.nombre}` : `Nuevo rol en ${app.nombre}`}>
+      <header className={s.rolEditorCabeza}>
+        <span className={s.panelLateralIcono} aria-hidden="true">
+          {soloLectura ? <Lock size={20} strokeWidth={2} /> : <KeyRound size={20} strokeWidth={2} />}
+        </span>
+        <div className={s.panelLateralTitulos}>
+          <h3>{rol ? rol.nombre : `Nuevo rol en ${app.nombre}`}</h3>
+          <p>{rol ? `${rol.total_usuarios} ${rol.total_usuarios === 1 ? 'persona lo tiene' : 'personas lo tienen'}` : 'Ponle un nombre y marca lo que puede hacer.'}</p>
+        </div>
+        <span className={s.insignias}>
+          {rol?.es_admin && <Insignia tono="aviso">Administrador</Insignia>}
+          {rol?.protegido && <Insignia tono="info" icono={Lock}>Protegido</Insignia>}
+        </span>
+      </header>
+      <div className={s.rolEditorCuerpo}>
+        {error && <Aviso>{error}</Aviso>}
+        {soloLectura && (
+          <Aviso tipo="info">
+            {esquema.rolesEditables === false
+              ? `${app.nombre} tiene roles fijos: se asignan a cada persona, pero no se crean ni se editan.`
+              : `${app.nombre} protege este rol: lo usa por su nombre, así que no se renombra, no se borra y sus funcionalidades no se cambian desde aquí.`}
+          </Aviso>
+        )}
+        {rol?.descripcion && <p className={s.sub}>{rol.descripcion}</p>}
+        {rol?.es_admin && <Aviso tipo="info">Rol de administrador de {app.nombre}: tiene todas las funcionalidades sin importar las casillas.</Aviso>}
+        <fieldset disabled={soloLectura} className={s.opciones}>
+          <div className={s.rolEditorNombre}>
+            <Campo etiqueta="Nombre" ayuda={rol?.total_usuarios ? 'Al renombrarlo, quienes lo tienen lo conservan con el nombre nuevo.' : undefined}>
+              {(id, aria) => <input id={id} {...aria} type="text" value={nombre} maxLength={100} onChange={(e) => setNombre(e.target.value)} autoFocus={!rol} />}
+            </Campo>
+          </div>
+          {esquema.rolCampos.map((c) => (
+            <CampoPropio key={c.clave} app={app} campo={c} valor={campos[c.clave]} onCambiar={(v) => setCampos((x) => ({ ...x, [c.clave]: v }))} />
+          ))}
+          {esquema.funcionalidades.length > 0 && <ListaFuncionalidades leyenda="Funcionalidades" funcionalidades={esquema.funcionalidades} marcadas={permisos} onCambiar={setPermisos} />}
+        </fieldset>
+      </div>
+      {!soloLectura && (
+        <footer className={s.rolEditorPie}>
+          {rol && (
             <Button variante="peligro" icono={Trash2} disabled={Boolean(bloqueoBorrar) || guardando} title={bloqueoBorrar ?? undefined} onClick={() => setConfirmarBorrar(true)}>
               Eliminar
             </Button>
           )}
+          {rol && bloqueoBorrar && <span className={s.sub}>{bloqueoBorrar}</span>}
           <span className={s.empujarDerecha} />
-          <Button variante="secundario" onClick={onCerrar}>{soloLectura ? 'Cerrar' : 'Cancelar'}</Button>
-          {!soloLectura && <Button cargando={guardando} disabled={!nombre.trim()} onClick={guardar}>Guardar</Button>}
-        </>
-      }
-    >
-      <div className={s.formulario}>
-        {error && <Aviso>{error}</Aviso>}
-        {soloLectura && <Aviso tipo="info">{app.nombre} protege este rol: lo usa por su nombre, así que no se renombra, no se borra y sus funcionalidades no se cambian desde aquí.</Aviso>}
-        {rol?.descripcion && <p className={s.sub}>{rol.descripcion}</p>}
-        {rol?.es_admin && <Aviso tipo="info">Rol de administrador de {app.nombre}: tiene todas las funcionalidades sin importar las casillas.</Aviso>}
-        {bloqueoBorrar && rol && !rol.es_admin && !soloLectura && <p className={s.sub}>{bloqueoBorrar}</p>}
-        <fieldset disabled={soloLectura} className={s.opciones}>
-        <Campo etiqueta="Nombre" ayuda={rol?.total_usuarios ? 'Al renombrarlo, quienes lo tienen lo conservan con el nombre nuevo.' : undefined}>
-          {(id, aria) => <input id={id} {...aria} type="text" value={nombre} maxLength={100} onChange={(e) => setNombre(e.target.value)} data-autofocus />}
-        </Campo>
-        {esquema.rolCampos.map((c) => (
-          <CampoPropio key={c.clave} app={app} campo={c} valor={campos[c.clave]} onCambiar={(v) => setCampos((x) => ({ ...x, [c.clave]: v }))} />
-        ))}
-        {esquema.funcionalidades.length > 0 && <ListaFuncionalidades leyenda="Funcionalidades" funcionalidades={esquema.funcionalidades} marcadas={permisos} onCambiar={setPermisos} />}
-        </fieldset>
-      </div>
+          {rol ? (
+            <Button variante="secundario" disabled={!cambiado || guardando} onClick={descartar}>Descartar cambios</Button>
+          ) : (
+            <Button variante="secundario" onClick={onCancelar}>Cancelar</Button>
+          )}
+          <Button cargando={guardando} disabled={!nombre.trim() || !cambiado} onClick={guardar}>{rol ? 'Guardar cambios' : 'Crear rol'}</Button>
+        </footer>
+      )}
       {confirmarBorrar && (
         <Modal
           abierto
@@ -562,44 +1032,91 @@ function EditorRol({ app, esquema, rol, onCerrar, onGuardado }) {
           <p>Nadie lo tiene asignado.</p>
         </Modal>
       )}
-    </Modal>
+    </section>
   );
 }
 
-// Pestaña "Roles": los roles de la app con cuantas cuentas los tienen.
+const NUEVO = Symbol('nuevo rol');
+
+// Pestaña "Roles": a la izquierda los roles de la app con cuantas personas los tienen; a la derecha, el editor del elegido.
 export function RolesDeApp({ app, admin }) {
-  const [editando, setEditando] = useState(null); // rol | 'nuevo'
-  if (admin.cargando && !admin.esquema) return <Cargando />;
+  const [elegido, setElegido] = useState(null); // nombre del rol | NUEVO (null: el primero)
+  if (admin.cargando && !admin.esquema) return <Cargando texto={`Cargando los roles de ${app.nombre}…`} />;
   if (admin.error && !admin.esquema) return <Aviso>{admin.error}</Aviso>;
   const { esquema } = admin;
-  const nombreDe = new Map(esquema.funcionalidades.map((f) => [f.clave, f.nombre]));
+  const editables = esquema.rolesEditables !== false;
+  const actual = elegido === NUEVO ? null : esquema.roles.find((r) => r.nombre === elegido) ?? esquema.roles[0] ?? null;
+  const creando = elegido === NUEVO;
+
   return (
-    <section className={s.fichaSeccion} aria-labelledby="app-roles">
-      <div className={s.fichaSeccionCabecera}>
-        <h3 id="app-roles">Roles de {app.nombre} ({esquema.roles.length})</h3>
-        <span className={s.fichaSeccionAcciones}>
-          {esquema.rolesEditables !== false && <Button variante="secundario" icono={Plus} onClick={() => setEditando('nuevo')}>Nuevo rol</Button>}
-        </span>
-      </div>
-      {esquema.rolesEditables === false && <p className={s.sub}>{app.nombre} tiene roles fijos: se asignan a cada persona, pero no se crean ni se editan.</p>}
-      <ul className={s.listaFilas}>
-        {esquema.roles.map((r) => (
-          <li key={r.nombre}>
-            <span>
-              <button type="button" className={s.nombreBoton} onClick={() => setEditando(r)}>{r.nombre}</button>
-              <span className={s.sub}>
-                {r.descripcion ?? (r.es_admin ? 'Todas las funcionalidades' : r.permisos.length ? r.permisos.map((p) => nombreDe.get(p) ?? p).join(' · ') : esquema.funcionalidades.length ? 'Sin funcionalidades' : '')}
+    <div className={s.roles}>
+      <section className={s.rolesLista} aria-label={`Roles de ${app.nombre}`}>
+        <div className={s.rolesListaCabeza}>
+          <h3>
+            Roles <span className={s.chipTotal}>{esquema.roles.length}</span>
+          </h3>
+          {editables && (
+            <Button variante="secundario" icono={Plus} onClick={() => setElegido(NUEVO)} disabled={creando}>
+              Nuevo rol
+            </Button>
+          )}
+        </div>
+        {!editables && <p className={s.rolesListaNota}>Roles fijos: se asignan, pero no se crean ni se editan.</p>}
+        <ul className={s.rolesItems}>
+          {creando && (
+            <li>
+              <span className={`${s.rolItem} ${s.rolItemNuevo}`} aria-current="true">
+                <span className={s.rolItemTexto}>
+                  <strong>Nuevo rol</strong>
+                  <span className={s.sub}>Sin guardar</span>
+                </span>
               </span>
-            </span>
-            <span className={s.filaMarcas}>
-              {r.es_admin && <Insignia tono="aviso">Administrador</Insignia>}
-              {r.protegido && !r.es_admin && <Insignia tono="info">Protegido</Insignia>}
-              <Insignia>{r.total_usuarios} {r.total_usuarios === 1 ? 'cuenta' : 'cuentas'}</Insignia>
-            </span>
-          </li>
-        ))}
-      </ul>
-      {editando && <EditorRol app={app} esquema={esquema} rol={editando === 'nuevo' ? null : editando} onCerrar={() => setEditando(null)} onGuardado={admin.recargar} />}
-    </section>
+            </li>
+          )}
+          {esquema.roles.map((r) => (
+            <li key={r.nombre}>
+              <button type="button" className={s.rolItem} aria-current={!creando && actual?.nombre === r.nombre ? 'true' : undefined} onClick={() => setElegido(r.nombre)}>
+                <span className={s.rolItemTexto}>
+                  <strong>{r.nombre}</strong>
+                  <span className={s.sub}>
+                    {r.total_usuarios} {r.total_usuarios === 1 ? 'persona' : 'personas'}
+                    {!r.es_admin && esquema.funcionalidades.length > 0 && ` · ${r.permisos.length} de ${esquema.funcionalidades.length} funcionalidades`}
+                  </span>
+                </span>
+                <span className={s.rolItemMarcas}>
+                  {r.es_admin && <Insignia tono="aviso">Admin</Insignia>}
+                  {r.protegido && (
+                    <span className={s.rolCandado} title="Protegido" aria-label="Protegido" role="img">
+                      <Lock size={14} strokeWidth={2.2} aria-hidden="true" />
+                    </span>
+                  )}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+        {esquema.roles.length === 0 && !creando && <p className={s.rolesListaNota}>{app.nombre} no tiene roles todavía.</p>}
+      </section>
+
+      {creando || actual ? (
+        <EditorRol
+          key={creando ? 'nuevo' : actual.nombre}
+          app={app}
+          esquema={esquema}
+          rol={creando ? null : actual}
+          onGuardado={async (nombre) => {
+            await admin.recargar();
+            setElegido(nombre);
+          }}
+          onBorrado={async () => {
+            await admin.recargar();
+            setElegido(null);
+          }}
+          onCancelar={() => setElegido(null)}
+        />
+      ) : (
+        <p className={s.vacio}>Crea el primer rol con «Nuevo rol».</p>
+      )}
+    </div>
   );
 }
