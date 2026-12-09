@@ -123,6 +123,9 @@ server {
     # proxy_pass, nginx reenviaria la URL completa con el prefijo incluido,
     # y HRMS (que no sabe de este prefijo) devolveria 404.
     location /hrsm/ {
+        # Adjuntos de RR.HH. (multer, limite de la app: 10 MB, mas el sobrecosto del multipart); el default
+        # de nginx (1 MB) cortaba con 413 antes de llegar al backend (2026-12-09, permiso de 2,1 MB).
+        client_max_body_size 12m;
         # https:// (no http://): si le hablamos por http, Caddy del lado de
         # HRMS devuelve un redirect 301/308 a su propio dominio en https --
         # proxy_pass NO sigue redirects, los reenvia tal cual al navegador,
