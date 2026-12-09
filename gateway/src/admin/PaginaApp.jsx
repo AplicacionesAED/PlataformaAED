@@ -228,9 +228,9 @@ function ContenidoApp({ app, conectada }) {
         </div>
       </Resumen>
 
-      <div className={s.pestanasApp} role="tablist" aria-label={`Secciones de ${app.nombre}`}>
+      <div className={`${s.chips} ${s.pestanasApp}`} role="tablist" aria-label={`Secciones de ${app.nombre}`}>
         {vistas.map(([v, nombre, n]) => (
-          <button key={v} type="button" role="tab" id={`pestana-${v}`} aria-selected={vista === v} aria-controls="panel-app" className={s.pestanaApp} onClick={() => irA(v)}>
+          <button key={v} type="button" role="tab" id={`pestana-${v}`} aria-selected={vista === v} aria-controls="panel-app" className={s.chip} onClick={() => irA(v)}>
             {nombre}
             {n != null && <span className={s.chipTotal}>{n}</span>}
           </button>

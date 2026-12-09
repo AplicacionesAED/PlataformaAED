@@ -382,7 +382,8 @@ section[aria-label] {
   color: var(--color-ink);
 }
 
-.chip[aria-pressed='true'] {
+.chip[aria-pressed='true'],
+.chip[role='tab'][aria-selected='true'] {
   background: #fff;
   color: var(--color-ink);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.08);
@@ -1836,24 +1837,22 @@ section[aria-label] {
   border-radius: var(--radius-sm);
 }
 
-/* Cabecera con la identidad de la app: un tinte suave de su color (excepcion de color de /admin en DESIGN.md). */
+/* Cabecera de la app: tarjeta blanca como la de una persona o un equipo (.fichaHero); el color de la app solo en el icono. */
 .appCabecera {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: var(--space-md) 20px;
-  padding: 22px 24px;
-  border: 1px solid color-mix(in srgb, var(--c) 22%, var(--color-border));
+  gap: var(--space-md);
+  padding: 20px 22px;
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
-  background:
-    radial-gradient(120% 140% at 0% 0%, color-mix(in srgb, var(--c) 12%, white) 0%, transparent 60%),
-    #fff;
+  background: #fff;
 }
 
 .appCabecera > .iconoApp {
-  width: 60px;
-  height: 60px;
-  border-radius: 16px;
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
 }
 
 .appCabeceraTexto {
@@ -1869,7 +1868,7 @@ section[aria-label] {
   font-weight: 600;
   letter-spacing: 0.03em;
   text-transform: uppercase;
-  color: color-mix(in srgb, var(--c) 70%, var(--color-ink));
+  color: var(--color-ink-muted);
 }
 
 .appCabeceraNombre {
@@ -1976,48 +1975,9 @@ section[aria-label] {
   white-space: nowrap;
 }
 
-/* Pestañas de la pagina: subrayadas (DESIGN.md, Section Navigation), distintas de las de arriba del panel. */
+/* Pestañas de la pagina: los mismos chips segmentados que el admin usa para sub-vistas y filtros. */
 .pestanasApp {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1px solid var(--color-border);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.pestanaApp {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  min-height: 44px;
-  padding: 0 14px;
-  margin-bottom: -1px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: none;
-  font: inherit;
-  font-weight: 600;
-  color: var(--color-ink-secondary);
-  white-space: nowrap;
-  cursor: pointer;
-  transition:
-    color var(--duration-fast) var(--ease-standard),
-    border-color var(--duration-fast) var(--ease-standard);
-}
-
-.pestanaApp:hover {
-  color: var(--color-ink);
-}
-
-.pestanaApp[aria-selected='true'] {
-  color: var(--color-ink);
-  border-bottom-color: var(--color-primary);
-}
-
-.pestanaApp:focus-visible {
-  outline: 2px solid var(--color-primary);
-  outline-offset: -2px;
-  border-radius: var(--radius-sm);
+  max-width: 100%;
 }
 
 /* Equipos que dan acceso: filas de la tarjeta. */
@@ -2134,9 +2094,114 @@ section[aria-label] {
   padding: 20px 24px;
 }
 
-/* El formulario no se estira a todo el ancho de la pagina: se lee mejor en una columna comoda. */
-.panelLateralCuerpo > * {
-  max-width: 760px;
+/* Vista de edicion: formulario a la izquierda y resumen de la persona en la app a la derecha. */
+.vistaEdicion {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 340px);
+  gap: 28px;
+  align-items: start;
+}
+
+.vistaEdicionForm {
+  min-width: 0;
+}
+
+.vistaEdicionResumen {
+  position: sticky;
+  top: 16px;
+}
+
+.resumenApp {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 18px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+}
+
+.resumenAppPersona {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.resumenAppPersona > span:not(.avatar) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+}
+
+.resumenAppPersona .sub {
+  overflow-wrap: anywhere;
+}
+
+.resumenAppPersona .enlaceBoton {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: var(--text-data-size);
+}
+
+.resumenAppDatos {
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.resumenAppDatos > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.resumenAppDatos dt {
+  font-size: var(--text-label-size);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  text-transform: uppercase;
+  color: var(--color-ink-muted);
+}
+
+.resumenAppDatos dd {
+  margin: 0;
+  font-size: var(--text-data-size);
+}
+
+.resumenAppEquipos {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.resumenAppEquipos > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.resumenAppAcciones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-sm);
+}
+
+/* Avisos de "Que atender" con su boton (no son enlaces: el texto no cambia de color al pasar). */
+.avisoConBoton:hover strong {
+  color: inherit;
+}
+
+.avisoConBoton button {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: var(--text-data-size);
 }
 
 /* Guardar / Cancelar siempre a la vista mientras se baja por un formulario largo. */
@@ -2173,17 +2238,12 @@ section[aria-label] {
   padding-block: 10px;
 }
 
-.filaApagada > td:not(.celdaAcciones):not(.celdaMarca) {
+.filaApagada > td:not(.celdaMarca) {
   opacity: 0.6;
 }
 
 .tabla tbody tr.filaMarcada {
   background: color-mix(in srgb, var(--color-primary) 6%, white);
-}
-
-.tabla tbody tr.filaEditando {
-  background: var(--color-info-surface);
-  box-shadow: inset 3px 0 0 var(--color-primary);
 }
 
 .celdaAcceso {
@@ -2196,33 +2256,6 @@ section[aria-label] {
 .celdaUso {
   display: flex;
   flex-direction: column;
-}
-
-/* Acciones siempre a la vista: la columna queda fija a la derecha cuando la tabla se desplaza en horizontal. */
-.tablaApp .celdaAcciones {
-  position: sticky;
-  right: 0;
-  width: 1%;
-  padding-left: 8px;
-  padding-right: 12px;
-  background: #fff;
-  box-shadow: -1px 0 0 var(--color-border);
-}
-
-.tablaApp thead .celdaAcciones {
-  background: var(--color-surface);
-}
-
-.tablaApp tbody tr:hover .celdaAcciones {
-  background: var(--color-surface-hover);
-}
-
-.tablaApp tbody tr.filaMarcada .celdaAcciones {
-  background: color-mix(in srgb, var(--color-primary) 6%, white);
-}
-
-.tablaApp tbody tr.filaEditando .celdaAcciones {
-  background: var(--color-info-surface);
 }
 
 .tablaApp .personaCelda .sub {
@@ -2250,15 +2283,8 @@ section[aria-label] {
   gap: 20px;
 }
 
-/* Con el panel abierto la columna de uso se oculta para que la tabla quepa sin desplazarse. */
 .celdaAcceso > span {
   white-space: normal;
-}
-
-.accionesFila {
-  display: flex;
-  justify-content: flex-end;
-  gap: 2px;
 }
 
 /* Funcionalidades agrupadas: una caja por grupo, con su casilla de grupo (todas, ninguna o a medias). */
@@ -2460,11 +2486,17 @@ section[aria-label] {
   bottom: 0;
 }
 
-@media (max-width: 1100px) {
-  /* Sin espacio para la tabla y el panel juntos: el panel flota sobre la pagina pegado a la derecha. */
-}
-
 @media (max-width: 860px) {
+  /* Una sola columna: el resumen de la persona va primero, el formulario debajo. */
+  .vistaEdicion {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .vistaEdicionResumen {
+    position: static;
+    order: -1;
+  }
+
   .roles {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2499,26 +2531,16 @@ section[aria-label] {
     justify-content: center;
   }
 
-  /* Las pestañas se apilan: una por linea, la elegida marcada a la izquierda. */
+  /* Las pestañas se apilan: una por linea, a todo el ancho. */
   .pestanasApp {
+    display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 4px;
-    border: 1px solid var(--color-border);
-    border-radius: var(--radius-md);
-    background: #fff;
+    align-self: stretch;
   }
 
-  .pestanaApp {
+  .pestanasApp .chip {
     justify-content: space-between;
-    margin: 0;
-    border-bottom: 0;
-    border-radius: var(--radius-sm);
-  }
-
-  .pestanaApp[aria-selected='true'] {
-    background: var(--color-surface-sunken);
-    box-shadow: inset 3px 0 0 var(--color-primary);
+    min-height: 40px;
   }
 
   .accionesCabeza {

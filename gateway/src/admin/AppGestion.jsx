@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, ExternalLink, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, UserX, Users, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { Aviso, BotonIcono, Button, Campo, Cargando, Insignia, Modal } from '../components/ui.jsx';
 import BuscarPersona from './BuscarPersona.jsx';
@@ -189,8 +189,9 @@ function CampoPropio({ app, campo, valor, onCambiar, etiquetaInicial }) {
 }
 
 // Vista de edicion DENTRO de la pagina (ni dialogo ni panel desplegable): mientras esta abierta reemplaza a la lista de
-// personas y ocupa el ancho de la pagina; la X (o Escape) vuelve a la lista.
-function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, children }) {
+// personas y ocupa el ancho de la pagina; la X (o Escape) vuelve a la lista. Con `resumen`, el formulario va a la izquierda
+// y el resumen de la persona en la app a la derecha (en celular, una sola columna).
+function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, resumen, children }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -221,7 +222,16 @@ function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, childr
         </div>
         <BotonIcono icono={X} etiqueta="Cerrar" onClick={onCerrar} />
       </header>
-      <div className={s.panelLateralCuerpo}>{children}</div>
+      <div className={s.panelLateralCuerpo}>
+        {resumen ? (
+          <div className={s.vistaEdicion}>
+            <div className={s.vistaEdicionForm}>{children}</div>
+            <div className={s.vistaEdicionResumen}>{resumen}</div>
+          </div>
+        ) : (
+          children
+        )}
+      </div>
       {pie && <footer className={s.panelLateralPie}>{pie}</footer>}
     </aside>
   );
@@ -229,7 +239,7 @@ function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, childr
 
 // Crear o editar a una persona DENTRO de la app. `persona` es la del portal; `usuarioApp`, la de la app (si ya existe).
 // Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar. Se muestra en la vista de edicion de la pagina.
-export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, onCerrar, onGuardado }) {
+export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, resumen, onCerrar, onGuardado }) {
   const rolesValidos = new Set(esquema.roles.map((r) => r.nombre));
   const [roles, setRoles] = useState(() => (usuarioApp?.roles ?? []).filter((r) => rolesValidos.has(r)));
   const [campos, setCampos] = useState(() => ({ ...(usuarioApp?.campos ?? {}) }));
@@ -268,6 +278,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
       titulo={titulo}
       descripcion={persona.email}
       icono={darAcceso || !usuarioApp ? UserPlus : Pencil}
+      resumen={resumen}
       pie={
         <>
           <Button variante="secundario" onClick={onCerrar}>Cancelar</Button>
@@ -313,7 +324,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
           <input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
           <span>
             Activa en {app.nombre}
-            <span className={s.sub}>Desactivarla aquí no le quita el acceso en el portal; para eso usa la X de su fila.</span>
+            <span className={s.sub}>Desactivarla aquí no le quita el acceso en el portal.</span>
           </span>
         </label>
       )}
@@ -521,10 +532,15 @@ export function PersonasEnApp({ app, admin, conectada }) {
   const desactivarVarias = (lista) =>
     tras(
       (async () => {
-      for (const f of lista) await api.post(`/apps/${app.slug}/admin/usuarios/desactivar`, { email: f.app.email });
+        for (const f of lista) await api.post(`/apps/${app.slug}/admin/usuarios/desactivar`, { email: f.app.email });
       })()
     );
-  const reactivar = (f) => tras(api.post(`/apps/${app.slug}/admin/usuarios/reactivar`, { email: f.app.email }));
+  const reactivarVarias = (lista) =>
+    tras(
+      (async () => {
+        for (const f of lista) await api.post(`/apps/${app.slug}/admin/usuarios/reactivar`, { email: f.app.email });
+      })()
+    );
   function quitarDirecto(u) {
     if (gestor(u)) setQuitandoGestionado(u);
     else tras(api.delete(`/accesos/${accesoDe(u)}`));
@@ -533,7 +549,9 @@ export function PersonasEnApp({ app, admin, conectada }) {
     setLote(null);
     setSeleccion(new Set());
   };
-  const editar = (f) => setPanel({ tipo: 'editar', persona: f.persona, usuarioApp: f.app, darAcceso: false });
+  // Clic en la fila (como en la pestaña Personas del admin): con la administracion conectada abre la vista de la persona en la
+  // app; sin conectar, su ficha del portal.
+  const abrir = (f) => (esquema ? setPanel({ tipo: 'fila', id: f.id }) : f.persona && abrirPersona(f.persona.id));
 
   async function elegirParaDar(p) {
     setDado(null);
@@ -585,50 +603,130 @@ export function PersonasEnApp({ app, admin, conectada }) {
       </span>
     );
   };
-  const acciones = (f) => (
-    <span className={s.accionesFila}>
-      {esquema && f.persona && f.conAcceso && (
-      <BotonIcono icono={f.app ? Pencil : UserPlus} etiqueta={f.app ? `Editar a ${nombre(f)} en ${app.nombre}` : `Crear a ${nombre(f)} en ${app.nombre}`} onClick={() => editar(f)} />
+  const rolesConConteo = esquema ? esquema.roles.map((r) => [r.nombre, filas.filter((f) => f.app?.roles.includes(r.nombre)).length]) : [];
+  const filaAbierta = panel?.tipo === 'fila' ? filas.find((f) => f.id === panel.id) ?? null : null;
+  const conPanel = panel?.tipo === 'elegir' || panel?.tipo === 'editar' || Boolean(filaAbierta);
+  const editable = (f) => Boolean(esquema && f.persona && f.conAcceso);
+
+  const textoAcceso = (f) => {
+    if (!f.conAcceso) return !f.persona ? 'Sin cuenta en el portal' : !f.persona.activo ? 'Inactiva en el portal' : 'Sin acceso en el portal';
+    if (f.accesoId && gestor(f.persona)) return `Directo, gestionado por ${nombreGestor(gestor(f.persona))}`;
+    if (f.accesoId) return sobranIds.has(f.persona.id) ? 'Directo y por equipo (el directo sobra)' : 'Directo';
+    return 'Por equipo';
+  };
+  // Resumen de la persona en esta app, a la derecha de la vista de edicion: de donde le llega el acceso, su estado y uso, y
+  // las acciones que antes iban en la fila (quitar el acceso directo; desactivar si no se puede editar).
+  const resumen = (f) => (
+    <section className={s.resumenApp} aria-label={`Resumen de ${nombre(f)} en ${app.nombre}`}>
+      <div className={s.resumenAppPersona}>
+        <Avatar nombre={nombre(f)} grande />
+        <span>
+          <strong>{nombre(f)}</strong>
+          <span className={s.sub}>{correo(f)}</span>
+          {f.persona && (
+            <button type="button" className={s.enlaceBoton} onClick={() => abrirPersona(f.persona.id)}>
+              Ver ficha en Personas <ExternalLink size={14} aria-hidden="true" />
+            </button>
+          )}
+        </span>
+      </div>
+      <dl className={s.resumenAppDatos}>
+        <div>
+          <dt>Acceso en el portal</dt>
+          <dd>{textoAcceso(f)}</dd>
+        </div>
+        <div>
+          <dt>Equipos que se la dan</dt>
+          <dd>
+            {f.equipos.length ? (
+              <span className={s.resumenAppEquipos}>
+                {f.equipos.map((e) => (
+                  <span key={e.id}>
+                    <MiniEquipo equipo={e} tam={22} /> {e.nombre}
+                  </span>
+                ))}
+              </span>
+            ) : (
+              'Ninguno'
+            )}
+          </dd>
+        </div>
+        {esquema && (
+          <div>
+            <dt>En {app.nombre}</dt>
+            <dd>{estadoCelda(f)}</dd>
+          </div>
+        )}
+        <div>
+          <dt>Último uso</dt>
+          <dd>{usoCelda(f)}</dd>
+        </div>
+      </dl>
+      {(f.accesoId || (esquema && f.app?.activo && !editable(f))) && (
+        <div className={s.resumenAppAcciones}>
+          {f.accesoId && (
+            <Button variante="secundario" icono={X} onClick={() => quitarDirecto(f.persona)}>
+              Quitar acceso directo
+            </Button>
+          )}
+          {esquema && f.app?.activo && !editable(f) && (
+            <Button variante="secundario" icono={UserMinus} onClick={() => desactivarVarias([f])}>
+              Desactivar en {app.nombre}
+            </Button>
+          )}
+        </div>
       )}
-      {esquema && f.app?.activo && <BotonIcono icono={UserMinus} peligro etiqueta={`Desactivar a ${nombre(f)} en ${app.nombre}`} onClick={() => desactivarVarias([f])} />}
-      {esquema && f.app && !f.app.activo && f.conAcceso && <BotonIcono icono={UserCheck} etiqueta={`Reactivar a ${nombre(f)} en ${app.nombre}`} onClick={() => reactivar(f)} />}
-      {f.accesoId && <BotonIcono icono={X} etiqueta={`Quitar ${app.nombre} a ${nombre(f)}`} onClick={() => quitarDirecto(f.persona)} />}
-    </span>
+      {f.equipos.length > 0 && <p className={s.sub}>El acceso por equipo se quita desde el equipo o en la pestaña Acceso por equipos.</p>}
+    </section>
   );
 
-  const rolesConConteo = esquema ? esquema.roles.map((r) => [r.nombre, filas.filter((f) => f.app?.roles.includes(r.nombre)).length]) : [];
-  const conPanel = Boolean(panel);
+  // Lo que hay que atender, en una sola tarjeta como «Qué atender» de la Auditoria.
+  const pendientes = [
+    sinUsuario.length > 0 && [
+      CircleAlert,
+      `${sinUsuario.length} ${sinUsuario.length === 1 ? 'persona' : 'personas'} sin usuario en ${app.nombre}`,
+      'Tienen acceso en el portal, pero no entran hasta tener un rol.',
+      <Button key="b" variante="secundario" icono={ShieldCheck} onClick={() => setLote({ tipo: 'rol', filas: sinUsuario })}>Asignar rol</Button>,
+    ],
+    inactivosConAcceso.length > 0 && [
+      UserMinus,
+      `${inactivosConAcceso.length} ${inactivosConAcceso.length === 1 ? 'desactivada' : 'desactivadas'} en ${app.nombre}`,
+      'Tienen acceso en el portal, pero su cuenta en la aplicación está desactivada.',
+      <Button key="b" variante="secundario" onClick={() => cambiar(setEstado)('inactivas')}>Ver</Button>,
+    ],
+    sobranEnApp.length > 0 && [
+      UserX,
+      `${sobranEnApp.length} ${sobranEnApp.length === 1 ? 'cuenta activa' : 'cuentas activas'} sin acceso en el portal`,
+      `No pueden entrar a ${app.nombre}: conviene desactivarlas.`,
+      <Button key="b" variante="secundario" onClick={() => desactivarVarias(sobranEnApp)}>Desactivarlas</Button>,
+    ],
+  ].filter(Boolean);
 
   return (
     <div className={s.personasApp}>
       {error && <Aviso>{error}</Aviso>}
       {conectada && admin.error && <Aviso>No se pudieron leer las cuentas de {app.nombre}: {admin.error}. Abajo solo se ve el acceso del portal.</Aviso>}
-      {!conPanel && sinUsuario.length > 0 && (
-        <div className={s.avisoAccion}>
-          <CircleAlert size={18} aria-hidden="true" />
-          <p>
-            <strong>{sinUsuario.length}</strong> {sinUsuario.length === 1 ? 'persona tiene' : 'personas tienen'} acceso en el portal pero no {sinUsuario.length === 1 ? 'existe' : 'existen'} en {app.nombre}: no {sinUsuario.length === 1 ? 'puede' : 'pueden'} entrar hasta tener un rol.
-          </p>
-          <Button variante="secundario" icono={ShieldCheck} onClick={() => setLote({ tipo: 'rol', filas: sinUsuario })}>Asignar rol</Button>
-        </div>
-      )}
-      {!conPanel && inactivosConAcceso.length > 0 && (
-        <div className={s.avisoAccion}>
-          <CircleAlert size={18} aria-hidden="true" />
-          <p>
-            <strong>{inactivosConAcceso.length}</strong> con acceso en el portal {inactivosConAcceso.length === 1 ? 'está desactivada' : 'están desactivadas'} en {app.nombre}.
-          </p>
-          <Button variante="secundario" onClick={() => cambiar(setEstado)('inactivas')}>Ver</Button>
-        </div>
-      )}
-      {!conPanel && sobranEnApp.length > 0 && (
-        <div className={s.avisoAccion}>
-          <UserMinus size={18} aria-hidden="true" />
-          <p>
-            <strong>{sobranEnApp.length}</strong> {sobranEnApp.length === 1 ? 'cuenta sigue activa' : 'cuentas siguen activas'} en {app.nombre} sin acceso en el portal (no pueden entrar).
-          </p>
-          <Button variante="secundario" onClick={() => desactivarVarias(sobranEnApp)}>Desactivarlas</Button>
-        </div>
+      {!conPanel && pendientes.length > 0 && (
+        <section className={`${s.tarjeta} ${s.tarjetaPanel}`} aria-label={`Qué atender en ${app.nombre}`}>
+          <div className={s.panelCabeza}>
+            <h3 className={s.tarjetaTitulo}>Qué atender</h3>
+            <span className={`${s.pildora} ${s.pildoraAviso}`}>
+              {pendientes.length} {pendientes.length === 1 ? 'aviso' : 'avisos'}
+            </span>
+          </div>
+          {pendientes.map(([Icono, titulo, detalle, boton]) => (
+            <div key={titulo} className={`${s.aviso} ${s.avisoConBoton}`}>
+              <span className={s.avisoIcono} aria-hidden="true">
+                <Icono size={16} strokeWidth={1.8} />
+              </span>
+              <span className={s.avisoTexto}>
+                <strong>{titulo}</strong>
+                <span className={s.sub}>{detalle}</span>
+              </span>
+              {boton}
+            </div>
+          ))}
+        </section>
       )}
 
       <div className={s.conPanel}>
@@ -716,6 +814,11 @@ export function PersonasEnApp({ app, admin, conectada }) {
                     Desactivar en {app.nombre}
                   </Button>
                 )}
+                {esquema && elegidas.some((f) => f.app && !f.app.activo && f.conAcceso) && (
+                  <Button variante="secundario" icono={UserCheck} onClick={() => reactivarVarias(elegidas.filter((f) => f.app && !f.app.activo && f.conAcceso))}>
+                    Reactivar en {app.nombre}
+                  </Button>
+                )}
                 <Button variante="secundario" icono={X} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'quitar', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
                   Quitar acceso
                 </Button>
@@ -739,9 +842,9 @@ export function PersonasEnApp({ app, admin, conectada }) {
                     <th scope="col">Acceso</th>
                     {esquema && <th scope="col">{esquema.rolMultiple ? 'Roles' : 'Rol'}</th>}
                     <th scope="col">{esquema ? `En ${app.nombre}` : 'En el portal'}</th>
-                    <th scope="col" className={s.colUso} title="Última vez que la usó; debajo, días y tiempo de uso en los últimos 30 días">Último uso</th>
-                    <th scope="col" className={s.celdaAcciones}>
-                      <span className={s.soloLectores}>Acciones</span>
+                    <th scope="col" title="Última vez que la usó; debajo, días y tiempo de uso en los últimos 30 días">Último uso</th>
+                    <th scope="col">
+                      <span className={s.soloLectores}>Abrir</span>
                     </th>
                   </tr>
                 </thead>
@@ -749,16 +852,25 @@ export function PersonasEnApp({ app, admin, conectada }) {
                   {visibles.map((f) => {
                     const apagada = esquema ? Boolean(f.app && !f.app.activo) || !f.conAcceso : !f.persona.activo;
                     return (
-                      <tr key={f.id} className={`${apagada ? s.filaApagada : ''} ${seleccion.has(f.id) ? s.filaMarcada : ''} ${panel?.persona && f.persona?.id === panel.persona.id ? s.filaEditando : ''}`}>
-                        <td className={s.celdaMarca}>
+                      <tr key={f.id} className={`${s.filaAbrible} ${apagada ? s.filaApagada : ''} ${seleccion.has(f.id) ? s.filaMarcada : ''}`} onClick={() => abrir(f)}>
+                        <td className={s.celdaMarca} onClick={(e) => e.stopPropagation()}>
                           <input type="checkbox" checked={seleccion.has(f.id)} onChange={() => alternar(f.id)} aria-label={`Seleccionar a ${nombre(f)}`} />
                         </td>
                         <td>
                           <div className={s.personaCelda}>
                             <Avatar nombre={nombre(f)} apagado={apagada} />
                             <span>
-                              {f.persona ? (
-                                <button type="button" className={s.nombreBoton} onClick={() => abrirPersona(f.persona.id)}>{nombre(f)}</button>
+                              {f.persona || esquema ? (
+                                <button
+                                  type="button"
+                                  className={s.nombreBoton}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    abrir(f);
+                                  }}
+                                >
+                                  {nombre(f)}
+                                </button>
                               ) : (
                                 <strong>{nombre(f)}</strong>
                               )}
@@ -781,8 +893,10 @@ export function PersonasEnApp({ app, admin, conectada }) {
                           </td>
                         )}
                         <td>{estadoCelda(f)}</td>
-                        <td className={s.colUso}>{usoCelda(f)}</td>
-                        <td className={s.celdaAcciones}>{acciones(f)}</td>
+                        <td>{usoCelda(f)}</td>
+                        <td className={s.celdaFlecha}>
+                          <ChevronRight size={18} aria-hidden="true" />
+                        </td>
                       </tr>
                     );
                   })}
@@ -812,7 +926,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           </section>
           {esquema && (
             <p className={s.sub}>
-              Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin usuario: créalo con el lápiz de su fila o con «Asignar rol». Quien pierde el acceso queda desactivado en {app.nombre}.
+              Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin usuario: créalo abriendo su fila o con «Asignar rol». Quien pierde el acceso queda desactivado en {app.nombre}.
             </p>
           )}
         </div>
@@ -856,9 +970,38 @@ export function PersonasEnApp({ app, admin, conectada }) {
             persona={panel.persona}
             usuarioApp={panel.usuarioApp}
             darAcceso={panel.darAcceso}
+            resumen={resumen(filas.find((f) => f.persona?.id === panel.persona.id) ?? { id: 'nueva', persona: panel.persona, app: panel.usuarioApp, conAcceso: false, accesoId: null, equipos: [] })}
             onCerrar={() => setPanel(null)}
             onGuardado={recargarTodo}
           />
+        )}
+        {filaAbierta && editable(filaAbierta) && (
+          <EditorPersonaApp
+            key={filaAbierta.id}
+            app={app}
+            esquema={esquema}
+            persona={filaAbierta.persona}
+            usuarioApp={filaAbierta.app}
+            resumen={resumen(filaAbierta)}
+            onCerrar={() => setPanel(null)}
+            onGuardado={recargarTodo}
+          />
+        )}
+        {filaAbierta && !editable(filaAbierta) && (
+          <PanelLateral
+            titulo={`${nombre(filaAbierta)} en ${app.nombre}`}
+            descripcion={correo(filaAbierta)}
+            icono={UserX}
+            onCerrar={() => setPanel(null)}
+            resumen={resumen(filaAbierta)}
+            pie={<Button variante="secundario" onClick={() => setPanel(null)}>Volver a la lista</Button>}
+          >
+            <Aviso tipo="info">
+              {!filaAbierta.persona
+                ? `Esta cuenta de ${app.nombre} no corresponde a nadie del portal: no puede entrar. Si no se usa, desactívala.`
+                : `${nombre(filaAbierta)} no tiene acceso a ${app.nombre} en el portal, así que no puede entrar. Para editar su rol, dale acceso primero.`}
+            </Aviso>
+          </PanelLateral>
         )}
       </div>
 
