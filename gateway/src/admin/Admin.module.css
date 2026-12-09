@@ -2054,10 +2054,6 @@ section[aria-label] {
   align-items: start;
 }
 
-.conPanelAbierto {
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
-}
-
 .personasApp {
   display: flex;
   flex-direction: column;
@@ -2072,15 +2068,11 @@ section[aria-label] {
 }
 
 .panelLateral {
-  position: sticky;
-  top: 16px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 32px);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: #fff;
-  box-shadow: var(--shadow-floating);
   outline: none;
   animation: entrarPanel var(--duration-standard) var(--ease-standard);
 }
@@ -2139,11 +2131,18 @@ section[aria-label] {
 }
 
 .panelLateralCuerpo {
-  flex: 1;
-  min-height: 0;
-  padding: 18px 20px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  padding: 20px 24px;
+}
+
+/* El formulario no se estira a todo el ancho de la pagina: se lee mejor en una columna comoda. */
+.panelLateralCuerpo > * {
+  max-width: 760px;
+}
+
+/* Guardar / Cancelar siempre a la vista mientras se baja por un formulario largo. */
+.panelLateralPie {
+  position: sticky;
+  bottom: 0;
 }
 
 .panelLateralPie,
@@ -2251,20 +2250,7 @@ section[aria-label] {
   gap: 20px;
 }
 
-/* Solo la pagina de una app usa todo el ancho de la ventana (con el padding normal): tabla y panel caben lado a lado. */
-.main:has(> .paginaApp) {
-  max-width: none;
-}
-
 /* Con el panel abierto la columna de uso se oculta para que la tabla quepa sin desplazarse. */
-.conPanelAbierto .colUso {
-  display: none;
-}
-
-.conPanelAbierto .tablaApp .personaCelda .sub {
-  max-width: 190px;
-}
-
 .celdaAcceso > span {
   white-space: normal;
 }
@@ -2442,11 +2428,8 @@ section[aria-label] {
 }
 
 .rolEditor {
-  position: sticky;
-  top: 16px;
   display: flex;
   flex-direction: column;
-  max-height: calc(100vh - 32px);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-lg);
   background: #fff;
@@ -2463,38 +2446,22 @@ section[aria-label] {
   flex-direction: column;
   gap: var(--space-md);
   padding: 20px 22px 28px;
-  overflow-y: auto;
-  overscroll-behavior: contain;
 }
 
 .rolEditorNombre {
   max-width: 420px;
 }
 
+/* Eliminar / Guardar siempre a la vista mientras se baja por las funcionalidades. */
 .rolEditorPie {
   flex: none;
   justify-content: flex-start;
+  position: sticky;
+  bottom: 0;
 }
 
 @media (max-width: 1100px) {
   /* Sin espacio para la tabla y el panel juntos: el panel flota sobre la pagina pegado a la derecha. */
-  .conPanelAbierto {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .panelLateral {
-    position: fixed;
-    inset: 0 0 0 auto;
-    z-index: var(--z-modal);
-    width: min(440px, 100vw);
-    max-height: none;
-    border-radius: 0;
-    box-shadow: var(--shadow-modal);
-  }
-
-  .panelLateralPie {
-    border-radius: 0;
-  }
 }
 
 @media (max-width: 860px) {

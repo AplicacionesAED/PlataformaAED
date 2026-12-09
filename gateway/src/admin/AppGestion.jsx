@@ -188,8 +188,8 @@ function CampoPropio({ app, campo, valor, onCambiar, etiquetaInicial }) {
   );
 }
 
-// Panel a la derecha DENTRO de la pagina (no un dialogo encima de otro): en pantallas anchas queda junto a la tabla y la deja
-// a la vista; en angostas ocupa toda la pantalla. Escape lo cierra.
+// Vista de edicion DENTRO de la pagina (ni dialogo ni panel desplegable): mientras esta abierta reemplaza a la lista de
+// personas y ocupa el ancho de la pagina; la X (o Escape) vuelve a la lista.
 function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, children }) {
   const ref = useRef(null);
   useEffect(() => {
@@ -228,7 +228,7 @@ function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, childr
 }
 
 // Crear o editar a una persona DENTRO de la app. `persona` es la del portal; `usuarioApp`, la de la app (si ya existe).
-// Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar. Se muestra en el panel lateral de la pagina.
+// Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar. Se muestra en la vista de edicion de la pagina.
 export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, onCerrar, onGuardado }) {
   const rolesValidos = new Set(esquema.roles.map((r) => r.nombre));
   const [roles, setRoles] = useState(() => (usuarioApp?.roles ?? []).filter((r) => rolesValidos.has(r)));
@@ -603,7 +603,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
     <div className={s.personasApp}>
       {error && <Aviso>{error}</Aviso>}
       {conectada && admin.error && <Aviso>No se pudieron leer las cuentas de {app.nombre}: {admin.error}. Abajo solo se ve el acceso del portal.</Aviso>}
-      {sinUsuario.length > 0 && (
+      {!conPanel && sinUsuario.length > 0 && (
         <div className={s.avisoAccion}>
           <CircleAlert size={18} aria-hidden="true" />
           <p>
@@ -612,7 +612,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           <Button variante="secundario" icono={ShieldCheck} onClick={() => setLote({ tipo: 'rol', filas: sinUsuario })}>Asignar rol</Button>
         </div>
       )}
-      {inactivosConAcceso.length > 0 && (
+      {!conPanel && inactivosConAcceso.length > 0 && (
         <div className={s.avisoAccion}>
           <CircleAlert size={18} aria-hidden="true" />
           <p>
@@ -621,7 +621,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           <Button variante="secundario" onClick={() => cambiar(setEstado)('inactivas')}>Ver</Button>
         </div>
       )}
-      {sobranEnApp.length > 0 && (
+      {!conPanel && sobranEnApp.length > 0 && (
         <div className={s.avisoAccion}>
           <UserMinus size={18} aria-hidden="true" />
           <p>
@@ -631,7 +631,8 @@ export function PersonasEnApp({ app, admin, conectada }) {
         </div>
       )}
 
-      <div className={`${s.conPanel} ${conPanel ? s.conPanelAbierto : ''}`}>
+      <div className={s.conPanel}>
+        {!conPanel && (
         <div className={s.conPanelPrincipal}>
           <section aria-label={`Personas de ${app.nombre}`} className={s.tarjeta}>
             <div className={s.tarjetaCabeza}>
@@ -815,6 +816,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
             </p>
           )}
         </div>
+        )}
 
         {panel?.tipo === 'elegir' && (
           <PanelLateral
