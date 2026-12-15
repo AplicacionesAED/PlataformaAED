@@ -95,7 +95,7 @@ export default function LoginPage() {
       <form onSubmit={enviar} className={s.form} noValidate>
         <Campo etiqueta="Correo">
           {(id, aria) => (
-            <input id={id} {...aria} type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <input id={id} {...aria} type="email" autoComplete="username" placeholder="nombre@empresa.com" required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Campo>
         <Campo etiqueta="Contraseña">
@@ -106,6 +106,7 @@ export default function LoginPage() {
                 {...aria}
                 type={verPassword ? 'text' : 'password'}
                 autoComplete="current-password"
+                placeholder="Tu contraseña"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
