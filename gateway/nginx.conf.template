@@ -15,6 +15,33 @@
 
 resolver 127.0.0.11 valid=30s;
 
+# --- Segunda barrera del login global: el gateway pregunta al portal antes de cada llamada a la API de una app ---
+# Cada app sigue verificando la firma de la sesion (primera barrera), pero el token dice que apps tenia la persona al
+# emitirse (hasta 60 min antes). Con auth_request el gateway pregunta a portal-auth (GET /api/auth/verificar?app=<slug>,
+# ver auth/src/modules/auth/auth.verificar.js) si la sesion sigue valida y si HOY tiene acceso: quitar un acceso o desactivar
+# a alguien corta al instante. Solo se revisa la API (/<app>/api/...): el HTML y los archivos de la app no traen datos.
+# Quedan fuera, porque funcionan sin sesion del portal: /auth/* (modo, refresh, logout: sin ellos la app no sabria mandar
+# al login del portal), /health y la carga de la fiduciaria de n8n a Cartera (usa X-API-Key). Comercial no se revisa: aun
+# no usa el login del portal.
+# Se mira $uri (ya normalizada: sin %2e ni "/../") y no $request_uri, para que una ruta disfrazada no se salte la revision.
+map $gw_ruta $gw_revisar {
+    default 0;
+    ~^/[^/]+/api/(v1/)?(auth/|health$) 0;
+    ~^/cartera/api/fiducia/upload$ 0;
+    ~^/[^/]+/api/ 1;
+}
+
+# Nombre de cada app en el mensaje de "sin acceso" (el mismo texto que da la app: su pantalla de bloqueo lo reconoce).
+map $gw_app $gw_nombre {
+    default "esta aplicación";
+    solicitudes Contrataciones;
+    cartera Cartera;
+    hrsm "Recursos Humanos";
+    bases "Bases Presupuestales";
+    siger Siger;
+    companion "AED Companion";
+}
+
 server {
     listen 80;
     server_name _;
@@ -97,6 +124,58 @@ server {
         return 404;
     }
 
+    # Interruptor de la segunda barrera: GATEWAY_VALIDAR_SESION=on la enciende; cualquier otro valor la apaga sin redeployar
+    # las apps. OBLIGATORIA: sin definirla nginx no arranca (queda ${...} sin reemplazar).
+    set $gw_activa "${GATEWAY_VALIDAR_SESION}";
+
+    # Subpeticion de auth_request (no se puede llamar desde afuera). 204 = pasa; 401/403 = se corta con el JSON de abajo.
+    location = /_verificar {
+        internal;
+        if ($gw_activa != "on") {
+            return 204;
+        }
+        if ($gw_revisar = 0) {
+            return 204;
+        }
+        proxy_pass https://${PORTAL_AUTH_UPSTREAM}/api/auth/verificar?app=$gw_app;
+        proxy_http_version 1.1;
+        proxy_ssl_server_name on;
+        proxy_set_header Host ${PORTAL_AUTH_UPSTREAM};
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+        # Sin esto la subpeticion aplica el limite por defecto de 1 MB al cuerpo de la peticion original y corta las subidas
+        # con 413 (el limite real lo pone el location de cada app).
+        client_max_body_size 0;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_connect_timeout 3s;
+        proxy_read_timeout 5s;
+        # Si portal-auth no responde o responde algo inesperado (p. ej. 404 si aun no tiene /verificar), se deja pasar: la app
+        # sigue verificando la sesion por su cuenta (primera barrera) y una caida del portal no tumba a las apps.
+        proxy_intercept_errors on;
+        error_page 400 404 500 502 503 504 = @gw_paso;
+    }
+    location @gw_paso {
+        # El 404 de "internal" (alguien que pide /_verificar desde afuera) tambien cae aqui por el error_page: se mantiene 404.
+        if ($request_uri ~ ^/_verificar) {
+            return 404;
+        }
+        return 204;
+    }
+    # Respuestas del gateway con la misma forma que las de las apps ({ success, error: { message } }): el cliente de cada
+    # app las trata igual (401: renueva la sesion o manda al login; 403: pantalla de "sin acceso").
+    location @gw_401 {
+        default_type application/json;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header X-Gateway "sin-sesion" always;
+        return 401 '{"success":false,"error":{"message":"No autenticado"}}';
+    }
+    location @gw_403 {
+        default_type application/json;
+        include /etc/nginx/snippets/security-headers.conf;
+        add_header X-Gateway "sin-acceso" always;
+        return 403 '{"success":false,"error":{"message":"El portal no te da acceso a $gw_nombre. Pide acceso a TI."}}';
+    }
+
     location /portal/ {
         proxy_read_timeout 60s;
         proxy_pass https://${PORTAL_AUTH_UPSTREAM}/;
@@ -149,6 +228,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /hrsm/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app hrsm;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Cartera ---
@@ -172,6 +257,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /cartera/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app cartera;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Contrataciones (ruta /solicitudes/) ---
@@ -192,6 +283,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /solicitudes/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app solicitudes;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Bases Presupuestales ---
@@ -210,6 +307,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /bases/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app bases;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Centro de Aplicaciones Comerciales ---
@@ -251,6 +354,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /siger/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app siger;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- AED Companion (bot de actas de Teams) ---
@@ -268,6 +377,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /companion/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app companion;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Los demas proyectos se agregan aca con el mismo patron, uno por

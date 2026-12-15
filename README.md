@@ -180,6 +180,23 @@ Ver `docs/PLAN-LOGIN-GLOBAL.md`. La landing ya trae el login, el cambio de contr
 
 Probarlo en local: servicio de login en `auth/` (`npm run dev`, puerto 3060, con su base y `PORTAL_REFRESH_COOKIE_PATH=/portal/api/auth`) y en `gateway/` `VITE_PORTAL_AUTH=true npm run dev`; Vite reenvía `/portal/api` al servicio. Las pruebas del servicio se corren en serie (`npm test` en `auth/`) porque comparten la base de pruebas.
 
+### Segunda barrera en el gateway (2026-12-15)
+
+Antes de cada llamada a la API de una app (`/<app>/api/...`) el gateway pregunta a Portal Auth (`auth_request` a
+`GET /api/auth/verificar?app=<slug>`, ver `auth/src/modules/auth/auth.verificar.js`) si la sesión sigue válida y si la
+persona tiene **hoy** acceso a esa app. Quitar un acceso o desactivar a alguien corta al instante (15 s de caché), sin esperar
+a que venza el token. La app sigue verificando la firma de la sesión como siempre (primera barrera).
+
+- Apps: Contrataciones, Cartera, RR.HH., Bases, SIGER y Companion. **No** Comercial (aún no usa el login del portal).
+- Quedan fuera: `/auth/*` y `/health` de cada app (sin ellos la app no sabría mandar al login del portal) y
+  `/cartera/api/fiducia/upload` (carga diaria de n8n con `X-API-Key`). El HTML y los archivos de las apps no se revisan.
+- Respuestas: 401 `No autenticado` (la app renueva o manda al login) y 403 `El portal no te da acceso a <App>. Pide acceso a TI.`
+  (el mismo texto de la app: su pantalla de "sin acceso" lo reconoce). Llevan la cabecera `X-Gateway`.
+- Si Portal Auth no responde o responde algo inesperado, el gateway deja pasar (la primera barrera sigue).
+- Interruptor `GATEWAY_VALIDAR_SESION` (`on` la enciende; otro valor la apaga). **Obligatoria**: sin definirla nginx no arranca.
+- Probado en local con nginx real y portal/app simulados (sesión válida, sin sesión, sin acceso, portal caído, rutas con `..`,
+  subidas grandes, interruptor). Pendiente: `/hrsm/uploads/*` (archivos de RR.HH. servidos sin sesión fuera de `/api`).
+
 ### Despliegue del login global en Coolify
 
 1. **Portal Auth** (recurso en el proyecto `0. GATEWAY`, Base Directory `/auth`): desplegarlo y comprobar `/health` y `/api/.well-known/jwks.json` en su dominio.

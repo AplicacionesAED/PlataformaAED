@@ -80,7 +80,7 @@ El frontend de cada app cambia su pantalla de login por una redirección a `/log
 
 - Ruta nueva `location /portal/api/` hacia el servicio.
 - Respaldo de SPA para `/login` y `/admin` de la landing (hoy `location /` devuelve 404 a rutas que no son archivos).
-- Opcional, por app y solo cuando esa app ya esté en `required`: `auth_request` al servicio como segunda barrera en el borde.
+- Opcional, por app y solo cuando esa app ya esté en `required`: `auth_request` al servicio como segunda barrera en el borde. **Hecho 2026-12-15** para la API de Contrataciones, Cartera, RR.HH., Bases, SIGER y Companion (no Comercial): ver README "Segunda barrera en el gateway".
 - **Cuidado de despliegue:** definir `PORTAL_AUTH_UPSTREAM` **antes** de redeployar el gateway. Sin esa variable nginx no arranca y se cae todo el portal (mismo riesgo documentado para los demás upstreams).
 
 ### 3.7 Landing

@@ -1,7 +1,8 @@
 const asyncHandler = require('../../utils/asyncHandler');
 const ApiError = require('../../utils/ApiError');
 const { ok, noContent } = require('../../utils/ApiResponse');
-const { REFRESH_COOKIE_NAME, setSessionCookies, clearSessionCookies, getJwks } = require('../../utils/security');
+const { REFRESH_COOKIE_NAME, ACCESS_COOKIE_NAME, setSessionCookies, clearSessionCookies, getJwks } = require('../../utils/security');
+const { verificar } = require('./auth.verificar');
 const service = require('./auth.service');
 
 // Contexto que acompaña cada operacion para la auditoria y para registrar desde donde se abrio la sesion.
@@ -66,10 +67,21 @@ const actividad = asyncHandler(async (req, res) => {
   return noContent(res);
 });
 
+// Lo consulta el gateway (auth_request) antes de cada llamada a la API de una app: ver auth.verificar.js. Solo mira la
+// cookie de quien llama, asi que no expone nada de otras personas.
+const verificarGateway = asyncHandler(async (req, res) => {
+  const slug = String(req.query.app ?? '').toLowerCase();
+  if (!/^[a-z0-9-]{1,40}$/.test(slug)) return res.status(400).end();
+  const { status, motivo } = await verificar(req.cookies?.[ACCESS_COOKIE_NAME], slug);
+  res.set('Cache-Control', 'no-store');
+  res.set('X-Portal-Motivo', motivo);
+  return res.status(status).end();
+});
+
 // Las apps descargan esta llave publica para verificar las sesiones; cambia solo al rotar la llave.
 const jwks = (req, res) => {
   res.set('Cache-Control', 'public, max-age=300');
   res.json(getJwks());
 };
 
-module.exports = { login, refresh, logout, cambiarPassword, suplantar, terminarSuplantacion, actividad, me, jwks, contexto };
+module.exports = { login, refresh, logout, cambiarPassword, suplantar, terminarSuplantacion, actividad, verificarGateway, me, jwks, contexto };

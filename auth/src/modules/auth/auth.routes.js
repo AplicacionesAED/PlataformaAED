@@ -9,6 +9,7 @@ const router = express.Router();
 
 router.post('/login', validate(loginSchema), controller.login);
 router.get('/azure/login', azure.iniciarLogin);
+router.get('/verificar', controller.verificarGateway);
 router.get('/azure/callback', azure.callback);
 router.post('/refresh', controller.refresh);
 router.post('/logout', controller.logout);
