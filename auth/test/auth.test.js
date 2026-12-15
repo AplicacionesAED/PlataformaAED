@@ -297,6 +297,30 @@ describe('portal-auth (HTTP)', () => {
       assert.equal(new Date(fila.ultimaSalida).getTime(), u.ultima_salida.getTime());
     });
 
+    it('uso por módulo de una app: tiempo, personas y visitas en el periodo (solo administradores)', async () => {
+      await persona('adm@gmail.test', { es_admin: true });
+      const ana = await persona('ana@gmail.test');
+      const beto = await persona('beto@gmail.test');
+      const cartera = await idDe('cartera');
+      const { c: a } = await entrar('ana@gmail.test');
+      const { c: b } = await entrar('beto@gmail.test');
+      await a.post('/api/auth/actividad', { ruta: '/cartera/negocios/3', visita: 'visita-a001', segundos: 50 });
+      await b.post('/api/auth/actividad', { ruta: '/cartera/negocios', visita: 'visita-b001', segundos: 30 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/fiducia', visita: 'visita-a002', segundos: 20 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/', visita: 'visita-a003', segundos: 10 });
+      // Una visita vieja (fuera de 7 dias) solo cuenta en 30.
+      await db.query("INSERT INTO visitas (usuario_id, clave, app_id, modulo, inicio, fin, segundos) VALUES (:u, 'vieja-0001', :app, 'fiducia', now() - interval '10 days', now() - interval '10 days', 100)", { replacements: { u: beto.id, app: cartera } });
+      const { c } = await entrar('adm@gmail.test');
+      const r7 = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos?dias=7`)).body.data;
+      assert.equal(r7.dias, 7);
+      assert.deepEqual(r7.modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas]), [['negocios', 80, 2, 2], ['fiducia', 20, 1, 1], [null, 10, 1, 1]]);
+      const r30 = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos`)).body.data;
+      assert.deepEqual(r30.modulos[0].modulo, 'fiducia');
+      assert.ok(new Date(r30.desde) < new Date(Date.now() - 9 * 24 * 60 * 60 * 1000));
+      assert.equal((await a.get(`/api/usuarios/uso/apps/${cartera}/modulos`)).status, 403);
+      void ana;
+    });
+
     it('el panel ve las visitas de una persona, la que empezó más reciente primero (solo administradores)', async () => {
       await persona('adm@gmail.test', { es_admin: true });
       const ana = await persona('ana@gmail.test');

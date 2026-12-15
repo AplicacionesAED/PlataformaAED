@@ -5,7 +5,8 @@ import { api } from '../api/client.js';
 import { Aviso, Cargando } from '../components/ui.jsx';
 import { useDatos } from './datos.jsx';
 import { MiniApp } from './colores.jsx';
-import { formatoRelativo } from './useCarga.js';
+import { nombreModulo } from './modulos.js';
+import { formatoCorto, formatoRelativo } from './useCarga.js';
 import s from './Admin.module.css';
 
 // "45 min", "3 h", "2 h 10 min".
@@ -40,8 +41,6 @@ function nombreDia(v) {
   if (d === dia(Date.now() - 24 * 60 * 60 * 1000)) return 'Ayer';
   return new Date(v).toLocaleDateString('es-CO', { weekday: 'short', day: 'numeric', month: 'short', timeZone: ZONA });
 }
-// "negocios" -> "Negocios", "cartera-mora" -> "Cartera mora".
-const nombreModulo = (m) => (m ? m.charAt(0).toUpperCase() + m.slice(1).replace(/[-_]+/g, ' ') : null);
 
 // Visitas seguidas a la misma app y modulo con menos de JUNTAR_MS entre una y otra (cambiar de pestaña un momento) se
 // muestran como una sola.
@@ -89,12 +88,100 @@ export function Visitas({ persona }) {
             <span className={s.enApp}>
               {app && <MiniApp app={app} tam={18} />}
               <strong>{app?.nombre ?? 'Portal'}</strong>
-              {v.modulo && <> › {nombreModulo(v.modulo)}</>}
+              {v.modulo && <> › {nombreModulo(app?.slug ?? null, v.modulo)}</>}
             </span>
             <span className={s.sub}>{formatoSegundos(v.segundos)} de uso</span>
           </li>
         );
       })}
     </ol>
+  );
+}
+
+// Uso de una app por modulo (pestaña Uso de la pagina de la app): que partes se usan, cuanto y por cuantas personas.
+const PERIODOS = [7, 30, 90];
+export function UsoPorModulo({ app }) {
+  const [dias, setDias] = useState(30);
+  const [estado, setEstado] = useState({ datos: null, error: null });
+
+  useEffect(() => {
+    let vigente = true;
+    setEstado((e) => ({ ...e, error: null }));
+    api
+      .get(`/usuarios/uso/apps/${app.id}/modulos?dias=${dias}`)
+      .then((datos) => vigente && setEstado({ datos, error: null }))
+      .catch((err) => vigente && setEstado({ datos: null, error: err.message }));
+    return () => {
+      vigente = false;
+    };
+  }, [app.id, dias]);
+
+  const datos = estado.datos;
+  const total = datos?.modulos.reduce((n, m) => n + m.segundos, 0) ?? 0;
+  return (
+    <section aria-label={`Uso de ${app.nombre} por módulo`} className={s.tarjeta}>
+      <div className={s.tarjetaCabeza}>
+        <div>
+          <h3 className={s.tarjetaTitulo}>Uso por módulo</h3>
+          <p className={s.tarjetaSub}>
+            Tiempo de uso real (pestaña visible, ventana al frente y actividad en los últimos 2 minutos) en cada parte de {app.nombre}.
+            {datos?.desde && ` Se mide desde el ${formatoCorto(datos.desde)}.`}
+          </p>
+        </div>
+        <div className={s.chips} role="group" aria-label="Periodo">
+          {PERIODOS.map((d) => (
+            <button key={d} type="button" className={s.chip} aria-pressed={dias === d} onClick={() => setDias(d)}>
+              {d} días
+            </button>
+          ))}
+        </div>
+      </div>
+      {estado.error && <Aviso>{estado.error}</Aviso>}
+      {!datos && !estado.error ? (
+        <Cargando />
+      ) : datos && datos.modulos.length === 0 ? (
+        <p className={s.vacio}>{datos.desde ? `Nadie ha usado ${app.nombre} en los últimos ${dias} días.` : `Todavía no hay visitas registradas de ${app.nombre}.`}</p>
+      ) : datos ? (
+        <div className={s.tablaCaja}>
+          <table className={s.tabla}>
+            <thead>
+              <tr>
+                <th scope="col">Módulo</th>
+                <th scope="col">Tiempo de uso</th>
+                <th scope="col">Personas</th>
+                <th scope="col">Visitas</th>
+                <th scope="col">Último uso</th>
+              </tr>
+            </thead>
+            <tbody>
+              {datos.modulos.map((m) => {
+                const parte = total ? Math.round((m.segundos / total) * 100) : 0;
+                return (
+                  <tr key={m.modulo ?? ''}>
+                    <td>
+                      <strong>{nombreModulo(app.slug, m.modulo)}</strong>
+                    </td>
+                    <td>
+                      <span className={s.filaAppProporcion} role="img" aria-label={`${formatoSegundos(m.segundos)}, ${parte} % del tiempo`}>
+                        <span className={s.filaAppCifras}>
+                          <strong>{formatoSegundos(m.segundos)}</strong>
+                          <span>{parte} %</span>
+                        </span>
+                        <span className={s.barraProgreso}>
+                          <span style={{ width: `${parte}%` }} />
+                        </span>
+                      </span>
+                    </td>
+                    <td>{m.personas}</td>
+                    <td>{m.visitas}</td>
+                    <td>{formatoRelativo(m.ultima)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </section>
   );
 }

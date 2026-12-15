@@ -91,6 +91,22 @@ async function registrar(usuario, { ruta, segundos, visita } = {}, ahora = new D
   return contados;
 }
 
+// Uso de una app por modulo en los ultimos `dias` (de las visitas): tiempo, personas distintas, visitas y la ultima vez.
+// `desde` = la visita mas vieja registrada de la app (antes de eso no hay datos por modulo).
+async function modulos(appId, { dias = 30 } = {}) {
+  const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+  const filas = await sequelize.query(
+    `SELECT modulo, SUM(segundos)::int AS segundos, COUNT(DISTINCT usuario_id)::int AS personas, COUNT(*)::int AS visitas, MAX(fin) AS ultima
+     FROM visitas WHERE app_id = :appId AND inicio >= :desde GROUP BY modulo ORDER BY SUM(segundos) DESC`,
+    { replacements: { appId, desde }, type: QueryTypes.SELECT }
+  );
+  const [primera] = await sequelize.query(`SELECT MIN(inicio) AS desde FROM visitas WHERE app_id = :appId`, {
+    replacements: { appId },
+    type: QueryTypes.SELECT,
+  });
+  return { dias, desde: primera?.desde ?? null, modulos: filas };
+}
+
 // Visitas de una persona en los ultimos `dias`, la mas reciente primero.
 async function visitas(usuarioId, { dias = 7, limite = 60 } = {}) {
   return sequelize.query(
@@ -169,4 +185,4 @@ async function sinUso(ahora = new Date()) {
   return { apps, filas };
 }
 
-module.exports = { registrar, resumen, sinUso, visitas, diaDe };
+module.exports = { registrar, resumen, sinUso, modulos, visitas, diaDe };

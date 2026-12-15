@@ -1,6 +1,7 @@
 const { z } = require('zod');
 
 const idParam = z.object({ id: z.coerce.number().int().positive() });
+const appIdParam = z.object({ appId: z.coerce.number().int().positive() });
 
 const crearUsuarioSchema = z.object({
   email: z.string().trim().email().max(255),
@@ -16,4 +17,4 @@ const actualizarUsuarioSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'No hay nada que actualizar' });
 
-module.exports = { idParam, crearUsuarioSchema, actualizarUsuarioSchema };
+module.exports = { idParam, appIdParam, crearUsuarioSchema, actualizarUsuarioSchema };

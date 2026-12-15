@@ -1,5 +1,5 @@
-// Pagina de una aplicacion en la administracion (/admin/aplicaciones/:slug): cabecera con su identidad y cifras, y tres
-// pestañas a todo el ancho: Personas, Roles (solo con la administracion conectada) y Acceso por equipos. La pestaña va en
+// Pagina de una aplicacion en la administracion (/admin/aplicaciones/:slug): cabecera con su identidad y cifras, y cuatro
+// pestañas a todo el ancho: Personas, Roles (solo con la administracion conectada), Acceso por equipos y Uso. La pestaña va en
 // la URL (?vista=), asi el boton atras y la recarga dejan a la persona donde estaba.
 import { useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
@@ -12,6 +12,7 @@ import { IconoApp, IconoEquipo, MiniEquipo, colorApp } from './colores.jsx';
 import { SelectorEquipo } from './Selector.jsx';
 import { Cifra, Resumen } from './Resumen.jsx';
 import { PersonasEnApp, RolesDeApp, useAdminApp, useConexiones } from './AppGestion.jsx';
+import { UsoPorModulo } from './Uso.jsx';
 import { enLinea } from './useCarga.js';
 import { APPS } from '../apps.js';
 import s from './Admin.module.css';
@@ -138,6 +139,7 @@ function ContenidoApp({ app, conectada }) {
     ['personas', 'Personas', conAcceso.length],
     ...(conectada ? [['roles', 'Roles', esquema?.roles.length]] : []),
     ['equipos', 'Acceso por equipos', equipos.length],
+    ['uso', 'Uso', null],
   ];
   const vista = vistas.some(([v]) => v === params.get('vista')) ? params.get('vista') : 'personas';
   const irA = (v) =>
@@ -244,6 +246,8 @@ function ContenidoApp({ app, conectada }) {
           <PersonasEnApp app={app} admin={admin} conectada={conectada} />
         ) : vista === 'roles' ? (
           <RolesDeApp app={app} admin={admin} />
+        ) : vista === 'uso' ? (
+          <UsoPorModulo app={app} />
         ) : (
           <AccesoPorEquipos app={app} conectada={conectada} />
         )}
