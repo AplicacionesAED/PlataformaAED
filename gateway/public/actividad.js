@@ -6,9 +6,14 @@
 // "En linea" al instante). Cada visita (una pestaña en un modulo de una app, p. ej. /cartera/negocios) lleva su clave: el
 // panel muestra entrada, salida y tiempo de cada una.
 // No toca la sesion: el portal identifica a la persona con su cookie de renovacion sin rotarla, y un error se ignora.
+// Se actualiza solo: cada REVISAR_VERSION_MS vuelve a pedir este archivo y, si cambio, se detiene (avisando lo pendiente) y
+// carga la version nueva sin recargar la pagina. Asi un cambio llega a todas las pestañas abiertas en minutos.
 (function () {
   if (window.__latidoPortal) return; // por si una app lo incluye dos veces
-  window.__latidoPortal = true;
+  var yo = { detener: null };
+  window.__latidoPortal = yo;
+  var FUENTE = ((document.currentScript && document.currentScript.src) || '/actividad.js').split('?')[0];
+  var REVISAR_VERSION_MS = 15 * 60 * 1000;
 
   var URL_AVISO = '/portal/api/auth/actividad';
   var PASO_MS = 5 * 1000; // cada cuanto se mide
@@ -96,23 +101,73 @@
     if (!usando) revisar(); // volver a usarla tras un rato quieta abre la visita sin esperar la siguiente medida
   }
 
-  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (evento) {
-    window.addEventListener(evento, interaccion, { passive: true, capture: true });
-  });
-  document.addEventListener('visibilitychange', function () {
+  function alCambiarVisibilidad() {
     if (document.visibilityState === 'visible') ultimaInteraccion = Date.now();
     revisar();
-  });
-  window.addEventListener('focus', function () {
+  }
+  function alEnfocar() {
     ultimaInteraccion = Date.now();
     revisar();
-  });
-  window.addEventListener('blur', revisar);
-  window.addEventListener('pagehide', function () {
+  }
+  function alSalir() {
     medir();
     avisar(true);
     visita = null;
+  }
+
+  var escuchas = [];
+  function escuchar(blanco, evento, fn, opciones) {
+    blanco.addEventListener(evento, fn, opciones);
+    escuchas.push([blanco, evento, fn, opciones]);
+  }
+  ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'].forEach(function (evento) {
+    escuchar(window, evento, interaccion, { passive: true, capture: true });
   });
-  setInterval(revisar, PASO_MS);
+  escuchar(document, 'visibilitychange', alCambiarVisibilidad);
+  escuchar(window, 'focus', alEnfocar);
+  escuchar(window, 'blur', revisar);
+  escuchar(window, 'pagehide', alSalir);
+  var temporizador = setInterval(revisar, PASO_MS);
+
+  // Version nueva: lo medido hasta ahora se avisa en la visita en curso (sin marcar salida) y la nueva empieza la suya.
+  yo.detener = function () {
+    clearInterval(temporizador);
+    clearInterval(revisionVersion);
+    escuchas.forEach(function (e) {
+      e[0].removeEventListener(e[1], e[2], e[3]);
+    });
+    medir();
+    avisar(false);
+    visita = null;
+  };
+
+  var textoActual = null;
+  function leerFuente() {
+    return fetch(FUENTE, { cache: 'no-cache', credentials: 'same-origin' }).then(function (r) {
+      return r.ok ? r.text() : null;
+    });
+  }
+  function revisarVersion() {
+    if (document.visibilityState !== 'visible' || textoActual === null) return;
+    leerFuente()
+      .then(function (texto) {
+        if (!texto || texto === textoActual || window.__latidoPortal !== yo) return;
+        yo.detener();
+        window.__latidoPortal = null;
+        var nuevo = document.createElement('script');
+        nuevo.src = FUENTE + '?v=' + Date.now();
+        document.head.appendChild(nuevo);
+      })
+      .catch(function () {});
+  }
+  // El texto con el que arranco (de la cache del navegador: no cuesta una descarga) es la referencia para comparar.
+  leerFuente()
+    .then(function (texto) {
+      textoActual = texto;
+    })
+    .catch(function () {});
+  var revisionVersion = setInterval(revisarVersion, REVISAR_VERSION_MS);
+  yo.revisarVersion = revisarVersion; // para probarlo a mano desde la consola
+
   revisar();
 })();
