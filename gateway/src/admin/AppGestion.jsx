@@ -244,7 +244,7 @@ function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, resume
 export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, resumen, onCerrar, onGuardado }) {
   // Administracion delegada: no da ni quita el rol de administrador de la app ni cambia funcionalidades por persona (el
   // servicio lo rechaza igual); aqui esas opciones se ven bloqueadas.
-  const delegado = Boolean(useDatos()?.delegado);
+  const { delegado = false, soloLectura = false } = useDatos() ?? {};
   const rolesValidos = new Set(esquema.roles.map((r) => r.nombre));
   const deAdmin = new Set(esquema.roles.filter((r) => r.es_admin).map((r) => r.nombre));
   const teniaAdmin = (usuarioApp?.roles ?? []).some((r) => deAdmin.has(r));
@@ -291,7 +291,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
       pie={
         <>
           <Button variante="secundario" onClick={onCerrar}>Cancelar</Button>
-          <Button cargando={guardando} disabled={!puedeGuardar} onClick={guardar}>{darAcceso ? 'Dar acceso' : 'Guardar'}</Button>
+          <Button cargando={guardando} disabled={!puedeGuardar || soloLectura} title={soloLectura ? 'Modo lectura' : undefined} onClick={guardar}>{darAcceso ? 'Dar acceso' : 'Guardar'}</Button>
         </>
       }
     >
@@ -685,7 +685,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           <dd>{usoCelda(f)}</dd>
         </div>
       </dl>
-      {(f.accesoId || (esquema && f.app?.activo && !editable(f))) && (
+      {!ix.soloLectura && (f.accesoId || (esquema && f.app?.activo && !editable(f))) && (
         <div className={s.resumenAppAcciones}>
           {f.accesoId && (
             <Button variante="secundario" icono={X} onClick={() => quitarDirecto(f.persona)}>
@@ -754,7 +754,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
                 <strong>{titulo}</strong>
                 <span className={s.sub}>{detalle}</span>
               </span>
-              {boton}
+              {!ix.soloLectura && boton}
             </div>
           ))}
         </section>
@@ -769,6 +769,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
                 <h3 className={s.tarjetaTitulo}>Quién entra a {app.nombre}</h3>
                 <p className={s.tarjetaSub}>{esquema ? `Acceso en el portal y usuario en ${app.nombre}, persona por persona.` : 'Acceso en el portal: directo o por un equipo.'}</p>
               </div>
+              {!ix.soloLectura && (
               <span className={s.accionesCabeza}>
                 {inactivas.length > 0 && (
                   <Button variante="secundario" icono={UserMinus} onClick={() => setLote({ tipo: 'quitar', personas: inactivas })}>
@@ -782,6 +783,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
                   Dar acceso
                 </Button>
               </span>
+              )}
               <div className={`${s.filaCompleta} ${s.filtrosApp}`}>
                 <label className={s.buscador}>
                   <Search size={16} aria-hidden="true" />
@@ -825,7 +827,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
               </div>
             </div>
 
-            {elegidas.length > 0 && (
+            {elegidas.length > 0 && !ix.soloLectura && (
               <div className={s.barraLote} role="region" aria-label="Acciones sobre las personas seleccionadas">
                 <strong>
                   {elegidas.length} {elegidas.length === 1 ? 'seleccionada' : 'seleccionadas'}

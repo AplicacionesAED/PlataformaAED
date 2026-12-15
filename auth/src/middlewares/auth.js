@@ -34,10 +34,11 @@ function requireAdmin(req, res, next) {
 
 // Administracion delegada: deja pasar al administrador del portal (req.alcance = null: todo) y a quien administra alguna
 // app (req.alcance = Set de ids de esas apps). Cada servicio filtra o rechaza segun req.alcance. Mismas reglas que
-// requireAdmin para la suplantacion y el cambio de contraseña pendiente.
+// requireAdmin para el cambio de contraseña pendiente. En una sesion suplantada solo se puede LEER (GET) lo que la persona
+// suplantada administra: el administrador ve lo mismo que ella, sin poder cambiar nada a su nombre.
 async function requireAdminDeApps(req, res, next) {
-  if (req.suplantador) return next(new ApiError(403, 'No se puede administrar mientras entras como otra persona'));
-  if (req.usuario?.debe_cambiar_password) return next(new ApiError(403, 'Debes cambiar tu contraseña antes de continuar'));
+  if (req.suplantador && req.method !== 'GET') return next(new ApiError(403, 'Mientras entras como otra persona la administración es solo de lectura'));
+  if (!req.suplantador && req.usuario?.debe_cambiar_password) return next(new ApiError(403, 'Debes cambiar tu contraseña antes de continuar'));
   if (req.usuario?.es_admin) {
     req.alcance = null;
     return next();

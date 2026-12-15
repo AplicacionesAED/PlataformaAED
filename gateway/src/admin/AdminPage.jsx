@@ -1,5 +1,6 @@
 import { NavLink, Navigate, Route, Routes, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../auth/AuthContext.jsx';
+import { Aviso } from '../components/ui.jsx';
 import Encabezado, { AccionEncabezado } from '../Encabezado.jsx';
 import PersonasTab from './PersonasTab.jsx';
 import EquiposTab from './EquiposTab.jsx';
@@ -70,6 +71,11 @@ export default function AdminPage() {
           </nav>
         </div>
 
+        {usuario?.suplantadoPor && (
+          <div className={s.avisoLectura}>
+            <Aviso tipo="info">Modo lectura: ves la administración tal como la ve {usuario.nombre}, pero no puedes cambiar nada mientras entras como esta persona.</Aviso>
+          </div>
+        )}
         <Routes>
           <Route index element={<Navigate to={inicio} replace />} />
           {!delegado && <Route path="personas" element={<PersonasTab />} />}

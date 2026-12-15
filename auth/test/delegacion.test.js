@@ -195,6 +195,23 @@ describe('administración delegada por app', () => {
     assert.equal((await a.del('/api/apps/cartera/admin/roles/ANALISTA')).status, 403);
   });
 
+  it('entrando como la persona, el administrador ve su administración en modo lectura', async () => {
+    const ti = await entrar('ti@gmail.test');
+    assert.equal((await ti.post('/api/auth/suplantar', { usuarioId: ana.id })).status, 200);
+    assert.deepEqual((await ti.get('/api/me')).body.data.administra.map((x) => x.slug), ['cartera']);
+    const matriz = await ti.get('/api/accesos/matriz');
+    assert.equal(matriz.status, 200);
+    assert.deepEqual(matriz.body.data.apps.map((x) => x.slug), ['cartera']);
+    assert.equal((await ti.get('/api/apps/cartera/admin/esquema')).status, 200);
+    const dar = await ti.post('/api/accesos', { appId: cartera, usuarioId: beto.id });
+    assert.equal(dar.status, 403);
+    assert.match(dar.body.error.message, /solo de lectura/);
+    assert.equal((await ti.put(`/api/apps/cartera/admin/personas/${beto.id}`, { roles: ['ANALISTA'] })).status, 403);
+    // La administracion completa sigue cerrada durante la suplantacion.
+    assert.equal((await ti.post(`/api/apps/${cartera}/administradores`, { usuarioId: beto.id })).status, 403);
+    assert.equal((await ti.get('/api/auditoria/alertas')).status, 403);
+  });
+
   it('en la auditoría solo ve lo de sus apps; nada de lo demás de la administración', async () => {
     const ti = await entrar('ti@gmail.test');
     await ti.post('/api/accesos', { appId: siger, usuarioId: beto.id });

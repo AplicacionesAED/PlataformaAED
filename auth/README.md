@@ -104,6 +104,8 @@ Un administrador del portal elige quién administra cada app (página de la app 
   accesos por equipo, gestionados por otra app o de un administrador (del portal o de esa app); crear, editar o borrar roles; dar o
   quitar el rol `es_admin` de la app, cambiar funcionalidades por persona ni desactivar en la app a quien tiene el rol de
   administrador (`appAdmin.service.js#validarDelegado`, compara con lo que la persona tiene hoy en la app).
+- Entrando como la persona (suplantación), el administrador ve su administración en **modo lectura**: `/me` trae `administra`,
+  `requireAdminDeApps` deja pasar solo GET y el panel oculta las acciones. La administración completa sigue cerrada.
 - Pruebas: `test/delegacion.test.js`.
 
 ## Administración de usuarios y roles de cada app (`/api/apps/:slug/admin`)

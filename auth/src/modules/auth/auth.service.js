@@ -36,8 +36,9 @@ const perfilDe = (usuario, { apps, equipos, administra = [] }, suplantador = nul
   tienePassword: !suplantador && Boolean(usuario.password_hash),
   apps: apps.map((a) => ({ slug: a.slug, nombre: a.nombre })),
   equipos,
-  // Apps que administra (administracion delegada); un administrador del portal las administra todas.
-  administra: suplantador || usuario.es_admin ? [] : administra,
+  // Apps que administra (administracion delegada); un administrador del portal las administra todas. En una sesion
+  // suplantada tambien van: el panel las muestra en modo lectura (middlewares/auth.js#requireAdminDeApps).
+  administra: usuario.es_admin ? [] : administra,
   suplantadoPor: suplantador ? { id: suplantador.id, nombre: suplantador.nombre } : null,
 });
 

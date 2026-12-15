@@ -84,6 +84,11 @@
 }
 
 /* Contenido de una tarjeta que no es tabla ni lista de filas (buscador, actividad): mismo margen que su cabecera. */
+/* Aviso de modo lectura (entrando como otra persona), sobre el contenido de la administracion. */
+.avisoLectura {
+  margin-bottom: 16px;
+}
+
 .tarjetaCuerpo {
   display: flex;
   flex-direction: column;

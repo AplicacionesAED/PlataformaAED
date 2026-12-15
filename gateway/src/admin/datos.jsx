@@ -129,6 +129,8 @@ export function AdminDatos({ children }) {
   // pantalla oculta lo que esa persona no puede hacer.
   const { usuario } = useAuth();
   const delegado = !usuario?.esAdmin;
+  // Entrando como otra persona: su administracion se ve pero no se cambia (el servicio solo deja leer).
+  const soloLectura = Boolean(usuario?.suplantadoPor);
   const [estado, setEstado] = useState({ datos: null, cargando: true, error: null });
 
   const recargar = useCallback(async () => {
@@ -186,8 +188,8 @@ export function AdminDatos({ children }) {
 
   const indices = useMemo(() => (estado.datos ? indexar(estado.datos) : null), [estado.datos]);
   const valor = useMemo(
-    () => ({ ...estado, ...indices, delegado, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar }),
-    [estado, indices, delegado, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar]
+    () => ({ ...estado, ...indices, delegado, soloLectura, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar }),
+    [estado, indices, delegado, soloLectura, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar]
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }
