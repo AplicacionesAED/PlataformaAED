@@ -66,5 +66,5 @@ export const api = {
     const json = await pedir('GET', ruta);
     return { data: json?.data ?? [], meta: json?.meta ?? {} };
   },
-  urlMicrosoft: (destino) => `${API}/auth/azure/login?next=${encodeURIComponent(destino)}`,
+  urlMicrosoft: (destino, email) => `${API}/auth/azure/login?next=${encodeURIComponent(destino)}${email ? `&email=${encodeURIComponent(email)}` : ''}`,
 };

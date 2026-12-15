@@ -57,6 +57,8 @@ export default function LoginPage() {
     try {
       await login(email, password); // al actualizarse `usuario`, el efecto de arriba redirige
     } catch (err) {
+      // Correo de AED: no tiene contrasena en el portal, se le lleva directo a Microsoft con el correo ya escrito.
+      if (err.details?.usarMicrosoft) return window.location.assign(api.urlMicrosoft(destino, email.trim()));
       setError(err.message);
       setEnviando(false);
     }

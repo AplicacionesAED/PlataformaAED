@@ -85,7 +85,12 @@ async function login({ email, password }, ctx) {
     throw new ApiError(429, 'Demasiados intentos. Intenta de nuevo en unos minutos.');
   }
 
-  // Las cuentas de dominio corporativo entran solo con Microsoft: su contrasena (si existiera) no sirve.
+  // Las cuentas de dominio corporativo entran solo con Microsoft: su contrasena (si existiera) no sirve. En vez del error
+  // generico se le dice al frontend que la mande a Microsoft (depende solo del dominio, no revela si la cuenta existe).
+  if (esDominioCorporativo(correo)) {
+    await auditoria.registrar({ ...ctx, actorId: usuario?.id ?? null, accion: 'login.fallido', entidad: 'usuario', entidadId: usuario?.id ?? null, detalle: { metodo: 'password', email: correo, motivo: 'corporativo' } });
+    throw new ApiError(409, 'Tu correo es de AED: entra con Microsoft.', { usarMicrosoft: true });
+  }
   const puede = Boolean(usuario?.activo && usuario.password_hash && !esDominioCorporativo(correo));
   const correcta = await security.verifyPassword(password, puede ? usuario.password_hash : security.DUMMY_HASH);
 

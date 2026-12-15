@@ -39,13 +39,14 @@ const rechazar = (res, codigo, motivo, extra = '') => {
 };
 const cookieOpciones = () => ({ httpOnly: true, sameSite: 'lax', secure: secure(), path: '/', maxAge: 10 * 60 * 1000 });
 
-// GET /auth/azure/login?next=/cartera/
+// GET /auth/azure/login?next=/cartera/&email=persona@aed.com.co (email opcional: Microsoft lo trae ya escrito)
 const iniciarLogin = asyncHandler(async (req, res) => {
   const client = getMsalClient();
   if (!client) return res.redirect(errorUrl('OAuthError'));
   const state = crypto.randomBytes(16).toString('hex');
   res.cookie(OAUTH_COOKIE, JSON.stringify({ state, next: rutaSegura(req.query.next) }), cookieOpciones());
-  return res.redirect(await client.getAuthCodeUrl({ scopes: SCOPES, redirectUri: REDIRECT_URI(), state }));
+  const email = typeof req.query.email === 'string' && /^[^\s@]+@[^\s@]+$/.test(req.query.email) ? req.query.email : undefined;
+  return res.redirect(await client.getAuthCodeUrl({ scopes: SCOPES, redirectUri: REDIRECT_URI(), state, loginHint: email }));
 });
 
 // GET /auth/azure/callback -- Microsoft redirige aca con ?code=...&state=...

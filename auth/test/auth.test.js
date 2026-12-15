@@ -97,7 +97,9 @@ describe('portal-auth (HTTP)', () => {
 
     it('las cuentas de dominio corporativo no entran con contraseña', async () => {
       await persona('juan@aed.com.co');
-      assert.equal((await entrar('juan@aed.com.co')).r.status, 401);
+      const { r } = await entrar('juan@aed.com.co');
+      assert.equal(r.status, 409);
+      assert.equal(r.body.error.details.usarMicrosoft, true);
     });
 
     it('bloquea la cuenta tras 5 intentos fallidos, aunque luego mande la contraseña correcta', async () => {
