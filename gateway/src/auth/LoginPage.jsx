@@ -78,7 +78,9 @@ export default function LoginPage() {
       <a className={s.microsoft} href={api.urlMicrosoft(destino)}>
         <LogoMicrosoft /> Entrar con Microsoft
       </a>
-      <p className={s.nota}>Si tu correo es de AED, usa siempre esta opción.</p>
+      <Aviso tipo="info">
+        <strong>Si tu correo es de AED (@aed.com.co), entra siempre con Microsoft.</strong> Tu cuenta no tiene contraseña en el portal.
+      </Aviso>
 
       <div className={s.separador} role="separator">
         <span>o con correo y contraseña</span>
@@ -117,7 +119,9 @@ export default function LoginPage() {
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
-      <p className={s.ayuda}>¿No puedes entrar? Pide acceso al equipo de Transformación Digital.</p>
+      <p className={s.ayuda}>
+        ¿No puedes entrar o tienes alguna consulta? Escribe a <strong>Rubén Galindo</strong>, director de Transformación Digital.
+      </p>
     </AuthLayout>
   );
 }

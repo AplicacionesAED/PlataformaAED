@@ -201,13 +201,6 @@
   color: var(--color-ink-muted);
 }
 
-.nota {
-  margin-top: -6px;
-  font-size: var(--text-data-size);
-  color: var(--color-ink-muted);
-  text-align: center;
-}
-
 .separador {
   display: flex;
   align-items: center;
