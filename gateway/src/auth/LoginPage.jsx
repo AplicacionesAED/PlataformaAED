@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff, LogIn } from 'lucide-react';
+import { Eye, EyeOff, LifeBuoy, LogIn, TriangleAlert } from 'lucide-react';
 import { api } from '../api/client.js';
 import { APPS } from '../apps.js';
 import { Aviso, BotonIcono, Button, Campo } from '../components/ui.jsx';
@@ -75,12 +75,18 @@ export default function LoginPage() {
     >
       {errorMicrosoft && <Aviso>{errorMicrosoft}</Aviso>}
 
+      {/* Lo mas visto del login: quien tiene correo de AED casi siempre intentaba con contraseña. */}
+      <div className={s.destacado} role="note">
+        <TriangleAlert size={22} strokeWidth={2.2} aria-hidden="true" />
+        <div>
+          <strong>¿Tu correo es @aed.com.co? Entra con Microsoft.</strong>
+          <span>Tu cuenta de AED no usa contraseña en el portal: el botón de abajo te lleva directo.</span>
+        </div>
+      </div>
+
       <a className={s.microsoft} href={api.urlMicrosoft(destino)}>
         <LogoMicrosoft /> Entrar con Microsoft
       </a>
-      <Aviso tipo="info">
-        <strong>Si tu correo es de AED (@aed.com.co), entra siempre con Microsoft.</strong> Tu cuenta no tiene contraseña en el portal.
-      </Aviso>
 
       <div className={s.separador} role="separator">
         <span>o con correo y contraseña</span>
@@ -119,9 +125,15 @@ export default function LoginPage() {
           {enviando ? 'Entrando…' : 'Entrar'}
         </Button>
       </form>
-      <p className={s.ayuda}>
-        ¿No puedes entrar o tienes alguna consulta? Escribe a <strong>Rubén Galindo</strong>, director de Transformación Digital.
-      </p>
+      <div className={s.contacto}>
+        <LifeBuoy size={20} strokeWidth={2} aria-hidden="true" />
+        <div>
+          <strong>¿No puedes entrar o tienes alguna consulta?</strong>
+          <span>
+            Escribe a <b>Rubén Galindo</b>.
+          </span>
+        </div>
+      </div>
     </AuthLayout>
   );
 }
