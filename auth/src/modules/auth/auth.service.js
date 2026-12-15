@@ -3,7 +3,7 @@ const ApiError = require('../../utils/ApiError');
 const security = require('../../utils/security');
 const { validatePassword } = require('../../utils/passwordRules');
 const { normalizarEmail, esDominioCorporativo, esAdminInicial } = require('../../utils/identidad');
-const { Usuario, RefreshToken } = require('../../models');
+const { Usuario, RefreshToken, AppAdministrador, App } = require('../../models');
 const acceso = require('../acceso/acceso.service');
 const auditoria = require('../auditoria/auditoria.service');
 
@@ -17,13 +17,17 @@ const SESION_NO_VALIDA = 'Sesión no válida';
 
 // Lo que viaja en la sesion y lo que ve la persona: sus apps efectivas y sus equipos.
 async function datosDeSesion(usuario) {
-  const [apps, equipos] = await Promise.all([acceso.appsEfectivas(usuario.id), usuario.getEquipos({ attributes: ['nombre'], joinTableAttributes: [] })]);
-  return { apps, equipos: equipos.map((e) => e.nombre) };
+  const [apps, equipos, administra] = await Promise.all([
+    acceso.appsEfectivas(usuario.id),
+    usuario.getEquipos({ attributes: ['nombre'], joinTableAttributes: [] }),
+    AppAdministrador.findAll({ where: { usuario_id: usuario.id }, include: [{ model: App, as: 'app', attributes: ['slug', 'nombre'] }] }),
+  ]);
+  return { apps, equipos: equipos.map((e) => e.nombre), administra: administra.map((a) => ({ slug: a.app.slug, nombre: a.app.nombre })) };
 }
 
 // `suplantador` ({ id, nombre }) solo en una sesion de suplantacion: la pantalla muestra la franja para regresar. Ahi el
 // cambio de contraseña no se exige (no es de quien suplanta) ni se ofrece.
-const perfilDe = (usuario, { apps, equipos }, suplantador = null) => ({
+const perfilDe = (usuario, { apps, equipos, administra = [] }, suplantador = null) => ({
   id: usuario.id,
   email: usuario.email,
   nombre: usuario.nombre,
@@ -32,6 +36,8 @@ const perfilDe = (usuario, { apps, equipos }, suplantador = null) => ({
   tienePassword: !suplantador && Boolean(usuario.password_hash),
   apps: apps.map((a) => ({ slug: a.slug, nombre: a.nombre })),
   equipos,
+  // Apps que administra (administracion delegada); un administrador del portal las administra todas.
+  administra: suplantador || usuario.es_admin ? [] : administra,
   suplantadoPor: suplantador ? { id: suplantador.id, nombre: suplantador.nombre } : null,
 });
 

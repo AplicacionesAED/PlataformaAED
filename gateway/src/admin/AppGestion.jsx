@@ -242,7 +242,12 @@ function PanelLateral({ titulo, descripcion, icono: Icono, onCerrar, pie, resume
 // Crear o editar a una persona DENTRO de la app. `persona` es la del portal; `usuarioApp`, la de la app (si ya existe).
 // Con `darAcceso` el portal ademas le da la app (acceso directo) al guardar. Se muestra en la vista de edicion de la pagina.
 export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso = false, resumen, onCerrar, onGuardado }) {
+  // Administracion delegada: no da ni quita el rol de administrador de la app ni cambia funcionalidades por persona (el
+  // servicio lo rechaza igual); aqui esas opciones se ven bloqueadas.
+  const delegado = Boolean(useDatos()?.delegado);
   const rolesValidos = new Set(esquema.roles.map((r) => r.nombre));
+  const deAdmin = new Set(esquema.roles.filter((r) => r.es_admin).map((r) => r.nombre));
+  const teniaAdmin = (usuarioApp?.roles ?? []).some((r) => deAdmin.has(r));
   const [roles, setRoles] = useState(() => (usuarioApp?.roles ?? []).filter((r) => rolesValidos.has(r)));
   const [campos, setCampos] = useState(() => ({ ...(usuarioApp?.campos ?? {}) }));
   const [adicionales, setAdicionales] = useState(() => usuarioApp?.funcionalidades_adicionales ?? []);
@@ -261,7 +266,9 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
       await api.put(`/apps/${app.slug}/admin/personas/${persona.id}`, {
         roles,
         ...(esquema.usuarioCampos.length > 0 && { campos }),
-        ...(esquema.funcionalidadesPorPersona && { funcionalidades_adicionales: adicionales.filter((a) => !heredadas.has(a)) }),
+        ...(esquema.funcionalidadesPorPersona && {
+          funcionalidades_adicionales: delegado ? usuarioApp?.funcionalidades_adicionales ?? [] : adicionales.filter((a) => !heredadas.has(a)),
+        }),
         activo,
         darAcceso,
       });
@@ -298,6 +305,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
               <input
                 type={esquema.rolMultiple ? 'checkbox' : 'radio'}
                 name="rol-persona"
+                disabled={delegado && (r.es_admin || (!esquema.rolMultiple && teniaAdmin))}
                 checked={roles.includes(r.nombre)}
                 onChange={() => setRoles(esquema.rolMultiple ? (roles.includes(r.nombre) ? roles.filter((x) => x !== r.nombre) : [...roles, r.nombre]) : [r.nombre])}
               />
@@ -312,7 +320,10 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
       {esquema.usuarioCampos.map((c) => (
         <CampoPropio key={c.clave} app={app} campo={c} valor={campos[c.clave]} etiquetaInicial={usuarioApp?.campos?.[`${c.clave}_etiqueta`]} onCambiar={(v) => setCampos((x) => ({ ...x, [c.clave]: v }))} />
       ))}
-      {esquema.funcionalidadesPorPersona && (
+      {delegado && (deAdmin.size > 0 || esquema.funcionalidadesPorPersona) && (
+        <p className={s.sub}>El rol de administrador de {app.nombre} y las funcionalidades por persona solo los cambia un administrador del portal.</p>
+      )}
+      {esquema.funcionalidadesPorPersona && !delegado && (
         <ListaFuncionalidades
           leyenda="Funcionalidades adicionales (además de las de su rol)"
           funcionalidades={esquema.funcionalidades}
@@ -323,7 +334,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
       )}
       {usuarioApp && !darAcceso && (
         <label className={s.opcion}>
-          <input type="checkbox" checked={activo} onChange={(e) => setActivo(e.target.checked)} />
+          <input type="checkbox" checked={activo} disabled={delegado && teniaAdmin} onChange={(e) => setActivo(e.target.checked)} />
           <span>
             Activa en {app.nombre}
             <span className={s.sub}>Desactivarla aquí no le quita el acceso en el portal.</span>
@@ -337,6 +348,7 @@ export function EditorPersonaApp({ app, esquema, persona, usuarioApp, darAcceso 
 
 // Asignar el mismo rol a varias personas a la vez (las crea en la app si no existian).
 function RolParaVarias({ app, esquema, personas, onCerrar, onGuardado }) {
+  const delegado = Boolean(useDatos()?.delegado);
   const [rol, setRol] = useState('');
   const [hechas, setHechas] = useState(0);
   const [errores, setErrores] = useState([]);
@@ -385,9 +397,11 @@ function RolParaVarias({ app, esquema, personas, onCerrar, onGuardado }) {
         {(id, aria) => (
           <select id={id} {...aria} value={rol} onChange={(e) => setRol(e.target.value)}>
             <option value="">Elige…</option>
-            {esquema.roles.map((r) => (
-              <option key={r.nombre} value={r.nombre}>{r.nombre}</option>
-            ))}
+            {esquema.roles
+              .filter((r) => !delegado || !r.es_admin)
+              .map((r) => (
+                <option key={r.nombre} value={r.nombre}>{r.nombre}</option>
+              ))}
           </select>
         )}
       </Campo>
@@ -560,7 +574,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
   };
   // Clic en la fila (como en la pestaña Personas del admin): con la administracion conectada abre la vista de la persona en la
   // app; sin conectar, su ficha del portal.
-  const abrir = (f) => (esquema ? setPanel({ tipo: 'fila', id: f.id }) : f.persona && abrirPersona(f.persona.id));
+  const abrir = (f) => (esquema ? setPanel({ tipo: 'fila', id: f.id }) : f.persona && !ix.delegado && abrirPersona(f.persona.id));
 
   async function elegirParaDar(p) {
     setDado(null);
@@ -632,7 +646,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
         <span>
           <strong>{nombre(f)}</strong>
           <span className={s.sub}>{correo(f)}</span>
-          {f.persona && (
+          {f.persona && !ix.delegado && (
             <button type="button" className={s.enlaceBoton} onClick={() => abrirPersona(f.persona.id)}>
               Ver ficha en Personas <ExternalLink size={14} aria-hidden="true" />
             </button>
@@ -685,7 +699,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           )}
         </div>
       )}
-      {f.equipos.length > 0 && <p className={s.sub}>El acceso por equipo se quita desde el equipo o en la pestaña Acceso por equipos.</p>}
+      {f.equipos.length > 0 && <p className={s.sub}>{ix.delegado ? 'El acceso por equipo solo lo quita un administrador del portal.' : 'El acceso por equipo se quita desde el equipo o en la pestaña Acceso por equipos.'}</p>}
     </section>
   );
 
@@ -839,9 +853,11 @@ export function PersonasEnApp({ app, admin, conectada }) {
                 <Button variante="secundario" icono={X} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'quitar', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
                   Quitar acceso
                 </Button>
-                <Button variante="secundario" icono={Users} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'equipo', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
-                  Pasar a un equipo
-                </Button>
+                {!ix.delegado && (
+                  <Button variante="secundario" icono={Users} disabled={!elegidas.some((f) => f.accesoId)} onClick={() => setLote({ tipo: 'equipo', personas: elegidas.filter((f) => f.accesoId).map((f) => f.persona) })}>
+                    Pasar a un equipo
+                  </Button>
+                )}
                 <Button variante="secundario" icono={X} onClick={() => setSeleccion(new Set())}>
                   Quitar selección
                 </Button>
@@ -975,7 +991,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
                 icono={UserPlus}
                 onElegir={elegirParaDar}
               />
-              <p className={s.sub}>Si muchas personas deben entrar, es mejor dar {app.nombre} a su equipo (pestaña Acceso por equipos).</p>
+              {!ix.delegado && <p className={s.sub}>Si muchas personas deben entrar, es mejor dar {app.nombre} a su equipo (pestaña Acceso por equipos).</p>}
             </div>
           </PanelLateral>
         )}

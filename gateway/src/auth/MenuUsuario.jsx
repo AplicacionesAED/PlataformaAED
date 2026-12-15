@@ -55,7 +55,7 @@ export default function MenuUsuario({ usuario }) {
             <strong>{usuario.nombre}</strong>
             <span>{usuario.email}</span>
           </div>
-          {usuario.esAdmin && (
+          {(usuario.esAdmin || usuario.administra?.length > 0) && (
             <Link to="/admin" role="menuitem" className={s.item} onClick={() => setAbierto(false)}>
               <Settings size={16} aria-hidden="true" /> Administración
             </Link>

@@ -34,7 +34,8 @@ function RequiereSesion({ admin = false, children }) {
   if (usuario.debeCambiarPassword && pathname !== '/cambiar-password') {
     return <Navigate to={`/cambiar-password?next=${encodeURIComponent(pathname + search)}`} replace />;
   }
-  if (admin && !usuario.esAdmin) return <Navigate to="/" replace />;
+  // La administracion la ven el administrador del portal y quien administra alguna app (reducida a sus apps).
+  if (admin && !usuario.esAdmin && !usuario.administra?.length) return <Navigate to="/" replace />;
   return children;
 }
 

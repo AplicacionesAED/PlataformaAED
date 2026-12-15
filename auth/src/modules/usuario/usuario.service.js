@@ -35,16 +35,38 @@ async function obtener(id) {
   return usuario;
 }
 
-async function listar() {
+// Con `alcance` (administracion delegada): todas las personas (para buscar a quien darle acceso) pero solo con lo basico; la
+// actividad y los equipos solo de quien tiene acceso a sus apps, y nada de administrador, contraseña ni Microsoft.
+async function listar(alcance = null) {
   const usuarios = await Usuario.findAll({ include: INCLUIR_EQUIPOS, order: [['nombre', 'ASC']] });
-  return usuarios.map(serializar);
+  if (!alcance) return usuarios.map(serializar);
+  const { equipos, personas } = await require('../acceso/acceso.service').enAlcance(alcance); // eslint-disable-line global-require -- evita el ciclo
+  return usuarios.map((u) => {
+    const suya = personas.has(u.id);
+    return {
+      id: u.id,
+      email: u.email,
+      nombre: u.nombre,
+      activo: u.activo,
+      esAdmin: false,
+      corporativo: esDominioCorporativo(u.email),
+      ultimoLogin: suya ? u.ultimo_login : null,
+      ultimaActividad: suya ? u.ultima_actividad : null,
+      ultimaAppId: suya && alcance.has(u.ultima_app_id) ? u.ultima_app_id : null,
+      ultimaSalida: suya ? u.ultima_salida : null,
+      equipos: (u.equipos ?? []).filter((e) => equipos.has(e.id)).map((e) => ({ id: e.id, nombre: e.nombre })),
+    };
+  });
 }
 
 // Solo la ultima actividad de cada persona (y en que app fue): el panel la consulta cada minuto para mostrar quien esta en
 // linea sin recargar toda la lista.
-async function actividad() {
+async function actividad(alcance = null) {
   const filas = await Usuario.findAll({ attributes: ['id', 'ultima_actividad', 'ultima_app_id', 'ultima_salida'], raw: true });
-  return filas.map((f) => ({ id: f.id, ultimaActividad: f.ultima_actividad, ultimaAppId: f.ultima_app_id, ultimaSalida: f.ultima_salida }));
+  const todas = filas.map((f) => ({ id: f.id, ultimaActividad: f.ultima_actividad, ultimaAppId: f.ultima_app_id, ultimaSalida: f.ultima_salida }));
+  if (!alcance) return todas;
+  const { personas } = await require('../acceso/acceso.service').enAlcance(alcance); // eslint-disable-line global-require -- evita el ciclo
+  return todas.filter((f) => personas.has(f.id)).map((f) => ({ ...f, ultimaAppId: alcance.has(f.ultimaAppId) ? f.ultimaAppId : null }));
 }
 
 // Contrasena temporal: se devuelve UNA vez en la respuesta y nunca se guarda en claro. La persona debe cambiarla al entrar.

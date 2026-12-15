@@ -87,6 +87,25 @@ Recurso Dockerfile, Base Directory `/auth`, puerto 3060, base Postgres propia. `
 
 Módulo que cada app copia **idéntico** en `backend/src/utils/portalAuth.js` para verificar la sesión del portal con la llave pública (JWKS, con caché y relectura al rotar la llave). Resuelve `ok`, `sin-acceso`, `cambiar-password` o `sin-sesion` y lee el modo de `PORTAL_AUTH` (`off|optional|required`). Pruebas: `test/cliente.test.js`. Si se cambia, volver a copiarlo a todas las apps.
 
+## Administradores por app (administración delegada, 2026-12-15)
+
+Un administrador del portal elige quién administra cada app (página de la app > Administradores; tabla `app_administradores`,
+`POST/DELETE /api/apps/:id/administradores`, auditoría `app.administrador.agregar|quitar`). Esa persona ve `administra` en
+`/api/me`, el enlace a la administración y una versión reducida a sus apps (Personas, Uso y Actividad de cada una).
+
+- `middlewares/auth.js#requireAdminDeApps` deja pasar al administrador del portal (`req.alcance = null`) y a quien administra
+  alguna app (`req.alcance` = sus ids); cada servicio filtra o rechaza con `req.alcance` (`exigirApp`). Mismas reglas que
+  `requireAdmin` para la suplantación y la contraseña pendiente.
+- Puede: leer `/usuarios` (todas las personas con lo básico; actividad y equipos solo de quien tiene sus apps), `/usuarios/actividad`,
+  `/usuarios/uso` y el uso por módulo de sus apps, `/equipos` (solo los que dan sus apps), `/accesos/matriz` (sus apps, sin
+  `administradores`), `/apps/conexiones`, `/auditoria?app=` (solo lo de sus apps, por `detalle.app`); dar acceso directo a sus apps;
+  quitar accesos directos dados a mano; en `/apps/:slug/admin` leer, asignar roles existentes, desactivar y reactivar.
+- No puede: crear, editar ni desactivar personas, contraseñas, equipos, apps, suplantar, alertas; dar una app a un equipo; quitar
+  accesos por equipo, gestionados por otra app o de un administrador (del portal o de esa app); crear, editar o borrar roles; dar o
+  quitar el rol `es_admin` de la app, cambiar funcionalidades por persona ni desactivar en la app a quien tiene el rol de
+  administrador (`appAdmin.service.js#validarDelegado`, compara con lo que la persona tiene hoy en la app).
+- Pruebas: `test/delegacion.test.js`.
+
 ## Administración de usuarios y roles de cada app (`/api/apps/:slug/admin`)
 
 Solo `es_admin`. El panel crea, edita, activa o desactiva a las personas dentro de cada app y edita sus roles, llamando a la API `/portal-admin` de la app (router común `cliente/portalAdmin.routes.js`, copiado idéntico en cada app, más su adaptador). Quien pierde el acceso efectivo a una app queda desactivado en ella y quien lo recupera se reactiva (`src/modules/appAdmin/sincronizacion.js`). Todo queda en la auditoría (`app.usuario.*`, `app.rol.*`). Contrato, apps y despliegue: [`../docs/ADMIN-CENTRALIZADA.md`](../docs/ADMIN-CENTRALIZADA.md). Pruebas: `test/appAdmin.test.js`.

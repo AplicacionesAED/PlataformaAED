@@ -120,7 +120,8 @@ async function visitas(usuarioId, { dias = 7, limite = 60 } = {}) {
 //   personas: por persona y app, la ultima vez que la uso (desde siempre) y los minutos (redondeados) y dias de uso de los
 //   ultimos 30 dias.
 //   apps: por app, cuantas personas distintas la usaron hoy, en 7 y en 30 dias.
-async function resumen(ahora = new Date()) {
+// Con `alcance` (administracion delegada) solo las filas de sus apps.
+async function resumen(ahora = new Date(), alcance = null) {
   const hoy = diaDe(ahora);
   const hace = (dias) => diaDe(new Date(ahora.getTime() - dias * 24 * 60 * 60 * 1000));
   const desde30 = hace(29);
@@ -140,7 +141,10 @@ async function resumen(ahora = new Date()) {
      FROM uso_apps WHERE dia >= :desde30 GROUP BY app_id`,
     { replacements: { hoy, desde7, desde30 }, type: QueryTypes.SELECT }
   );
-  return { personas, apps, sinUso: await sinUso(ahora) };
+  const sinUsar = await sinUso(ahora);
+  if (!alcance) return { personas, apps, sinUso: sinUsar };
+  const suya = (f) => alcance.has(f.appId);
+  return { personas: personas.filter(suya), apps: apps.filter(suya), sinUso: { apps: sinUsar.apps.filter(suya), filas: sinUsar.filas.filter(suya) } };
 }
 
 // Accesos sin uso: personas activas con acceso efectivo (directo o por un equipo) a una app activa que no la usaron en los

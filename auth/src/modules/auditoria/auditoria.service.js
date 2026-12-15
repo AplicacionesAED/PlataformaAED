@@ -1,6 +1,6 @@
 const { Op, QueryTypes } = require('sequelize');
 const sequelize = require('../../config/db');
-const { Auditoria, Usuario } = require('../../models');
+const { Auditoria, Usuario, App } = require('../../models');
 
 // Inicio de un dia en hora de Colombia (UTC-5, sin horario de verano).
 const inicioDia = (fecha) => new Date(`${fecha}T00:00:00-05:00`);
@@ -27,8 +27,15 @@ function cambiosConAntes(actual, cambios) {
   return Object.keys(antes).length ? { ...detalle, antes } : detalle;
 }
 
-async function listar({ limit, offset, accion, actorId, usuarioId, desde, hasta }) {
+// `app` (slug): lo que toca a esa app (detalle.app). Con `alcance` (administracion delegada) solo lo de sus apps.
+async function listar({ limit, offset, accion, actorId, usuarioId, desde, hasta, app }, alcance = null) {
   const where = {};
+  let slugs = app ? [app] : null;
+  if (alcance) {
+    const suyas = (await App.findAll({ where: { id: [...alcance] }, attributes: ['slug'], raw: true })).map((a) => a.slug);
+    slugs = slugs ? slugs.filter((x) => suyas.includes(x)) : suyas;
+  }
+  if (slugs) where[Op.and] = [sequelize.where(sequelize.literal(`detalle->>'app'`), { [Op.in]: slugs.length ? slugs : [''] })];
   if (accion) where.accion = accion;
   if (actorId) where.actor_id = actorId;
   if (usuarioId) {

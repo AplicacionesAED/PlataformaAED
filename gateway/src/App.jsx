@@ -255,7 +255,7 @@ export default function App() {
       <Encabezado
         usuario={usuario}
         alertas={alertas}
-        accion={usuario?.esAdmin && <AccionEncabezado to="/admin">Administración</AccionEncabezado>}
+        accion={(usuario?.esAdmin || usuario?.administra?.length > 0) && <AccionEncabezado to="/admin">Administración</AccionEncabezado>}
         centro={
           <label className={styles.search}>
             <Search size={16} strokeWidth={2} aria-hidden="true" />

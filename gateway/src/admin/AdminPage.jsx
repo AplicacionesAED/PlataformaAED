@@ -45,7 +45,11 @@ function PreguntaAlEntrar() {
 
 export default function AdminPage() {
   const { usuario } = useAuth();
-  const alertas = useAlertas();
+  // Administracion delegada: quien administra una o varias apps (no el portal) ve solo Aplicaciones, reducida a las suyas.
+  const delegado = !usuario?.esAdmin;
+  const alertas = useAlertas(!delegado);
+  const secciones = delegado ? SECCIONES.filter(([ruta]) => ruta === 'aplicaciones') : SECCIONES;
+  const inicio = delegado && usuario.administra?.length === 1 ? `aplicaciones/${usuario.administra[0].slug}` : delegado ? 'aplicaciones' : 'personas';
 
   return (
     <AdminDatos>
@@ -55,10 +59,10 @@ export default function AdminPage() {
         <div className={s.cabeceraPagina}>
           <div>
             <h1 className={s.titulo}>Administración</h1>
-            <p className={s.lead}>Quién entra al portal y a qué aplicaciones.</p>
+            <p className={s.lead}>{delegado ? `Las aplicaciones que administras: ${usuario.administra.map((a) => a.nombre).join(', ')}.` : 'Quién entra al portal y a qué aplicaciones.'}</p>
           </div>
           <nav className={s.tabs} aria-label="Secciones de administración">
-            {SECCIONES.map(([ruta, nombre]) => (
+            {secciones.map(([ruta, nombre]) => (
               <NavLink key={ruta} to={ruta} className={({ isActive }) => `${s.tab} ${isActive ? s.tabOn : ''}`}>
                 {nombre}
               </NavLink>
@@ -67,19 +71,19 @@ export default function AdminPage() {
         </div>
 
         <Routes>
-          <Route index element={<Navigate to="personas" replace />} />
-          <Route path="personas" element={<PersonasTab />} />
-          <Route path="equipos" element={<EquiposTab />} />
+          <Route index element={<Navigate to={inicio} replace />} />
+          {!delegado && <Route path="personas" element={<PersonasTab />} />}
+          {!delegado && <Route path="equipos" element={<EquiposTab />} />}
           <Route path="aplicaciones" element={<AplicacionesTab />} />
           <Route path="aplicaciones/:slug" element={<PaginaApp />} />
           <Route path="accesos" element={<Navigate to="/admin/aplicaciones" replace />} />
-          <Route path="auditoria" element={<AuditoriaTab alertas={alertas} />} />
-          <Route path="*" element={<Navigate to="personas" replace />} />
+          {!delegado && <Route path="auditoria" element={<AuditoriaTab alertas={alertas} />} />}
+          <Route path="*" element={<Navigate to={inicio} replace />} />
         </Routes>
       </main>
 
-      <FichaDesdeUrl />
-      <PreguntaAlEntrar />
+      {!delegado && <FichaDesdeUrl />}
+      {!delegado && <PreguntaAlEntrar />}
     </AdminDatos>
   );
 }

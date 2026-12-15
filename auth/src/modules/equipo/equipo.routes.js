@@ -1,14 +1,16 @@
 const express = require('express');
 const validate = require('../../middlewares/validate');
-const { requireAuth, requireAdmin } = require('../../middlewares/auth');
+const { requireAuth, requireAdmin, requireAdminDeApps } = require('../../middlewares/auth');
 const { idParam } = require('../usuario/usuario.schema');
 const { crearEquipoSchema, actualizarEquipoSchema, miembrosSchema } = require('./equipo.schema');
 const controller = require('./equipo.controller');
 
 const router = express.Router();
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth);
 
-router.get('/', controller.listar);
+// La lista la lee tambien la administracion delegada (solo los equipos que dan sus apps); cambiar equipos, solo el portal.
+router.get('/', requireAdminDeApps, controller.listar);
+router.use(requireAdmin);
 router.post('/', validate(crearEquipoSchema), controller.crear);
 router.patch('/:id', validate(idParam, 'params'), validate(actualizarEquipoSchema), controller.actualizar);
 router.delete('/:id', validate(idParam, 'params'), controller.eliminar);

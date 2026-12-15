@@ -7,4 +7,7 @@ const actualizarAppSchema = z
   })
   .refine((v) => Object.keys(v).length > 0, { message: 'No hay nada que actualizar' });
 
-module.exports = { actualizarAppSchema };
+const administradorSchema = z.object({ usuarioId: z.number().int().positive() });
+const quitarAdministradorParams = z.object({ id: z.coerce.number().int().positive(), usuarioId: z.coerce.number().int().positive() });
+
+module.exports = { actualizarAppSchema, administradorSchema, quitarAdministradorParams };

@@ -1,5 +1,5 @@
 const ApiError = require('../../utils/ApiError');
-const { App } = require('../../models');
+const { App, AppAdministrador, Usuario } = require('../../models');
 const auditoria = require('../auditoria/auditoria.service');
 
 const listar = () => App.findAll({ order: [['nombre', 'ASC']] });
@@ -17,4 +17,23 @@ async function actualizar(id, { nombre, activa }, ctx) {
   return app;
 }
 
-module.exports = { listar, actualizar };
+// Administracion delegada: quien administra la app la ve en el portal reducida a ella (ver middlewares/auth.js).
+async function agregarAdministrador(appId, usuarioId, ctx) {
+  const app = await App.findByPk(appId);
+  if (!app) throw new ApiError(404, 'La aplicación no existe');
+  const persona = await Usuario.findByPk(usuarioId);
+  if (!persona) throw new ApiError(404, 'La persona no existe');
+  if (!persona.activo) throw new ApiError(409, 'La persona está inactiva');
+  if (persona.es_admin) throw new ApiError(409, 'Ya es administradora del portal: administra todas las aplicaciones');
+  const [, creado] = await AppAdministrador.findOrCreate({ where: { app_id: app.id, usuario_id: persona.id } });
+  if (creado) await auditoria.registrar({ ...ctx, accion: 'app.administrador.agregar', entidad: 'app', entidadId: app.id, detalle: { app: app.slug, usuarioId: persona.id, email: persona.email } });
+}
+
+async function quitarAdministrador(appId, usuarioId, ctx) {
+  const app = await App.findByPk(appId);
+  if (!app) throw new ApiError(404, 'La aplicación no existe');
+  const borrados = await AppAdministrador.destroy({ where: { app_id: app.id, usuario_id: usuarioId } });
+  if (borrados) await auditoria.registrar({ ...ctx, accion: 'app.administrador.quitar', entidad: 'app', entidadId: app.id, detalle: { app: app.slug, usuarioId } });
+}
+
+module.exports = { listar, actualizar, agregarAdministrador, quitarAdministrador };

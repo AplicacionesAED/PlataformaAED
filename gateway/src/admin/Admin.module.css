@@ -83,6 +83,14 @@
   padding: 16px 22px;
 }
 
+/* Contenido de una tarjeta que no es tabla ni lista de filas (buscador, actividad): mismo margen que su cabecera. */
+.tarjetaCuerpo {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-sm);
+  padding: 0 22px 20px;
+}
+
 .tarjetaTitulo {
   margin: 0;
   font-size: 1rem;

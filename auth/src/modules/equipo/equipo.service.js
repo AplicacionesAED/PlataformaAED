@@ -19,8 +19,10 @@ async function obtener(id) {
   return equipo;
 }
 
-async function listar() {
-  return (await Equipo.findAll({ include: INCLUIR_MIEMBROS, order: [['nombre', 'ASC']] })).map(serializar);
+// Con `alcance` (administracion delegada): solo los equipos que dan alguna de sus apps, para ver de donde le llega el acceso a cada persona.
+async function listar(alcance = null) {
+  const where = alcance ? { id: [...(await require('../acceso/acceso.service').enAlcance(alcance)).equipos] } : undefined; // eslint-disable-line global-require -- evita el ciclo
+  return (await Equipo.findAll({ where, include: INCLUIR_MIEMBROS, order: [['nombre', 'ASC']] })).map(serializar);
 }
 
 async function crear({ nombre, descripcion }, ctx) {

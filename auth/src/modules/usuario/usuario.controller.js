@@ -5,11 +5,15 @@ const uso = require('../uso/uso.service');
 
 const ctx = (req) => ({ actorId: req.usuario.id, actorEmail: req.usuario.email, ip: req.ip });
 
-const listar = asyncHandler(async (req, res) => ok(res, await service.listar()));
-const actividad = asyncHandler(async (req, res) => ok(res, await service.actividad()));
-const usoApps = asyncHandler(async (req, res) => ok(res, await uso.resumen()));
+const { exigirApp } = require('../../middlewares/auth');
+
+// listar, actividad, uso y uso por modulo los usa tambien la administracion delegada (req.alcance: sus apps).
+const listar = asyncHandler(async (req, res) => ok(res, await service.listar(req.alcance)));
+const actividad = asyncHandler(async (req, res) => ok(res, await service.actividad(req.alcance)));
+const usoApps = asyncHandler(async (req, res) => ok(res, await uso.resumen(new Date(), req.alcance)));
 // ?dias=7|30|90 (por defecto 30).
 const usoPorModulo = asyncHandler(async (req, res) => {
+  exigirApp(req.alcance, req.params.appId);
   const dias = [7, 30, 90].includes(Number(req.query.dias)) ? Number(req.query.dias) : 30;
   return ok(res, await uso.modulos(Number(req.params.appId), { dias }));
 });

@@ -1,11 +1,16 @@
-// Pagina de una aplicacion en la administracion (/admin/aplicaciones/:slug): cabecera con su identidad y cifras, y cuatro
-// pestañas a todo el ancho: Personas, Roles (solo con la administracion conectada), Acceso por equipos y Uso. La pestaña va en
+// Pagina de una aplicacion en la administracion (/admin/aplicaciones/:slug): cabecera con su identidad y cifras, y pestañas
+// a todo el ancho: Personas, Roles (solo con la administracion conectada), Acceso por equipos, Uso, Actividad y
+// Administradores. Quien administra solo esta app (administracion delegada) ve Personas, Uso y Actividad. La pestaña va en
 // la URL (?vista=), asi el boton atras y la recarga dejan a la persona donde estaba.
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
 import { ArrowUpRight, ChevronLeft, Eraser, Plus, RefreshCw, Unplug, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { Aviso, BotonIcono, Button, Cargando } from '../components/ui.jsx';
+import BuscarPersona from './BuscarPersona.jsx';
+import { ACCIONES, describir } from './auditoriaTexto.js';
+import { Avatar, tonoAccion } from './colores.jsx';
+import { formatoFecha } from './useCarga.js';
 import { ConfirmarQuitarApp, OfrecerLimpieza } from './Impacto.jsx';
 import { useDatos } from './datos.jsx';
 import { IconoApp, IconoEquipo, MiniEquipo, colorApp } from './colores.jsx';
@@ -118,6 +123,112 @@ function AccesoPorEquipos({ app, conectada }) {
   );
 }
 
+// Quien administra esta app (administracion delegada): la ve en el portal reducida a ella. Solo el administrador del portal
+// agrega o quita.
+function AdministradoresApp({ app }) {
+  const ix = useDatos();
+  const [error, setError] = useState(null);
+  const lista = ix.administradoresDe(app.id);
+  const yaSon = new Set(lista.map((p) => p.id));
+  const candidatas = (ix.datos?.usuarios ?? []).filter((u) => u.activo && !u.esAdmin);
+
+  async function tras(promesa) {
+    setError(null);
+    try {
+      await promesa;
+      await ix.recargar();
+    } catch (err) {
+      setError(err.message);
+    }
+  }
+
+  return (
+    <div className={s.formulario}>
+      {error && <Aviso>{error}</Aviso>}
+      <section aria-label={`Administradores de ${app.nombre}`} className={s.tarjeta}>
+        <div className={s.tarjetaCabeza}>
+          <div>
+            <h3 className={s.tarjetaTitulo}>Administradores de {app.nombre}</h3>
+            <p className={s.tarjetaSub}>
+              Entran a la administración del portal solo con {app.nombre}: dan y quitan acceso directo, asignan los roles que ya existen (no el de
+              administrador) y ven el uso y la actividad de la app. No crean personas, no manejan equipos ni editan roles.
+            </p>
+          </div>
+        </div>
+        <div className={s.tarjetaCuerpo}>
+          <BuscarPersona
+            personas={candidatas}
+            excluir={yaSon}
+            etiqueta={`Buscar persona para hacerla administradora de ${app.nombre}`}
+            onElegir={(p) => tras(api.post(`/apps/${app.id}/administradores`, { usuarioId: p.id }))}
+          />
+        </div>
+        {lista.length === 0 ? (
+          <p className={s.vacio}>Nadie administra {app.nombre} aparte de los administradores del portal.</p>
+        ) : (
+          <ul className={s.equiposApp}>
+            {lista.map((p) => (
+              <li key={p.id}>
+                <Avatar nombre={p.nombre} apagado={!p.activo} />
+                <span className={s.equiposAppTexto}>
+                  <strong>{p.nombre}</strong>
+                  <span className={s.sub}>{p.email}</span>
+                </span>
+                <BotonIcono icono={X} etiqueta={`Quitar a ${p.nombre} como administrador de ${app.nombre}`} onClick={() => tras(api.delete(`/apps/${app.id}/administradores/${p.id}`))} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+// Lo que se hizo en esta app: accesos dados y quitados, usuarios y roles dentro de ella, administradores.
+function ActividadApp({ app }) {
+  const ix = useDatos();
+  const [estado, setEstado] = useState({ filas: null, error: null });
+  useEffect(() => {
+    let vigente = true;
+    api
+      .pagina(`/auditoria?app=${encodeURIComponent(app.slug)}&limit=50`)
+      .then(({ data }) => vigente && setEstado({ filas: data, error: null }))
+      .catch((err) => vigente && setEstado({ filas: [], error: err.message }));
+    return () => {
+      vigente = false;
+    };
+  }, [app.slug]);
+
+  return (
+    <section aria-label={`Actividad en ${app.nombre}`} className={s.tarjeta}>
+      <div className={s.tarjetaCabeza}>
+        <div>
+          <h3 className={s.tarjetaTitulo}>Actividad</h3>
+          <p className={s.tarjetaSub}>Los últimos 50 cambios de acceso, usuarios, roles y administradores de {app.nombre}.</p>
+        </div>
+      </div>
+      <div className={s.tarjetaCuerpo}>
+        {estado.error && <Aviso>{estado.error}</Aviso>}
+        {!estado.filas ? (
+          <Cargando />
+        ) : estado.filas.length === 0 ? (
+          <p className={s.vacio}>Sin cambios registrados en {app.nombre}.</p>
+        ) : (
+          <ol className={s.actividad}>
+            {estado.filas.map((f) => (
+              <li key={f.id} className={s[`tono_${tonoAccion(f.accion)}`]}>
+                <span className={s.actividadFecha}>{formatoFecha(f.creado_en)}</span>
+                <strong>{ACCIONES[f.accion] ?? f.accion}</strong>
+                {describir(f, ix) && <span className={s.sub}>{describir(f, ix)}</span>}
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function ContenidoApp({ app, conectada }) {
   const ix = useDatos();
   const admin = useAdminApp(app, Boolean(conectada));
@@ -135,11 +246,14 @@ function ContenidoApp({ app, conectada }) {
   const uso = ix.usoApp(app.id);
   const ahora = usuarios.filter((u) => enLinea(u) && u.ultimaAppId === app.id).length;
 
+  const delegado = ix.delegado;
   const vistas = [
     ['personas', 'Personas', conAcceso.length],
-    ...(conectada ? [['roles', 'Roles', esquema?.roles.length]] : []),
-    ['equipos', 'Acceso por equipos', equipos.length],
+    ...(conectada && !delegado ? [['roles', 'Roles', esquema?.roles.length]] : []),
+    ...(!delegado ? [['equipos', 'Acceso por equipos', equipos.length]] : []),
     ['uso', 'Uso', null],
+    ['actividad', 'Actividad', null],
+    ...(!delegado ? [['administradores', 'Administradores', ix.administradoresDe(app.id).length]] : []),
   ];
   const vista = vistas.some(([v]) => v === params.get('vista')) ? params.get('vista') : 'personas';
   const irA = (v) =>
@@ -198,8 +312,8 @@ function ContenidoApp({ app, conectada }) {
           <div>
             <strong>Administración no conectada</strong>
             <p>
-              Los usuarios y roles de {app.nombre} se siguen manejando dentro de la aplicación. Desde aquí se da y se quita el acceso por el portal: a personas o a
-              equipos.
+              Los usuarios y roles de {app.nombre} se siguen manejando dentro de la aplicación. Desde aquí se da y se quita el acceso por el portal
+              {delegado ? '.' : ': a personas o a equipos.'}
             </p>
           </div>
         </div>
@@ -248,6 +362,10 @@ function ContenidoApp({ app, conectada }) {
           <RolesDeApp app={app} admin={admin} />
         ) : vista === 'uso' ? (
           <UsoPorModulo app={app} />
+        ) : vista === 'actividad' ? (
+          <ActividadApp app={app} />
+        ) : vista === 'administradores' ? (
+          <AdministradoresApp app={app} />
         ) : (
           <AccesoPorEquipos app={app} conectada={conectada} />
         )}

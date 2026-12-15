@@ -20,7 +20,7 @@ Decisiones:
 ## Arquitectura
 
 ```
-Panel /admin ──► portal-auth  /api/apps/:slug/admin/*   (solo es_admin, auditoría del portal)
+Panel /admin ──► portal-auth  /api/apps/:slug/admin/*   (es_admin, o quien administra esa app con permisos reducidos: ver auth/README.md "Administradores por app"; auditoría del portal)
                      │  X-Portal-Admin-Key + X-Portal-Actor
                      ▼
                app   /api/portal-admin/*   (router común + adaptador propio)

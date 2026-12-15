@@ -3,13 +3,14 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
+import { useAuth } from '../auth/AuthContext.jsx';
 import { nombrePropio } from '../nombrePropio.js';
 
 export const normalizar = (t) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 // `q` ya normalizada; vacia coincide con todo.
 export const coincide = (q, ...textos) => !q || normalizar(textos.join(' ')).includes(q);
 
-function indexar({ usuarios, equipos, apps, accesos, uso }) {
+function indexar({ usuarios, equipos, apps, accesos, administradores, uso }) {
   const personaPorId = new Map(usuarios.map((u) => [u.id, u]));
   const equipoPorId = new Map(equipos.map((e) => [e.id, e]));
   const appPorId = new Map(apps.map((a) => [a.id, a]));
@@ -115,13 +116,19 @@ function indexar({ usuarios, equipos, apps, accesos, uso }) {
   const sinUsoPorApp = new Map((uso?.sinUso?.apps ?? []).map((a) => [a.appId, { dias: a.dias, desde: a.desde, personas: new Map() }]));
   for (const f of uso?.sinUso?.filas ?? []) sinUsoPorApp.get(f.appId)?.personas.set(f.usuarioId, f);
   const sinUso = (appId) => sinUsoPorApp.get(appId) ?? null;
+  // Quien administra cada app (solo lo recibe el administrador del portal).
+  const administradoresDe = (appId) => (administradores ?? []).filter((a) => a.app_id === appId).map((a) => personaPorId.get(a.usuario_id)).filter(Boolean);
 
-  return { personaPorId, equipoPorId, appPorId, appPorSlug, directos, deEquipo, origenes, appsDe, gestionadoPor, impactoQuitarApp, impactoEliminarEquipo, redundantes, pierdeAlSalir, sobranAlEntrar, usoDe, usoApp, sinUso };
+  return { personaPorId, equipoPorId, appPorId, appPorSlug, directos, deEquipo, origenes, appsDe, gestionadoPor, impactoQuitarApp, impactoEliminarEquipo, redundantes, pierdeAlSalir, sobranAlEntrar, usoDe, usoApp, sinUso, administradoresDe };
 }
 
 const Contexto = createContext(null);
 
 export function AdminDatos({ children }) {
+  // Administracion delegada (administrador de una o varias apps, no del portal): el servicio ya filtra lo que llega; la
+  // pantalla oculta lo que esa persona no puede hacer.
+  const { usuario } = useAuth();
+  const delegado = !usuario?.esAdmin;
   const [estado, setEstado] = useState({ datos: null, cargando: true, error: null });
 
   const recargar = useCallback(async () => {
@@ -135,7 +142,7 @@ export function AdminDatos({ children }) {
       ]);
       const usuarios = crudos.map((u) => ({ ...u, nombre: nombrePropio(u.nombre) }));
       const equipos = equiposCrudos.map((e) => ({ ...e, miembros: e.miembros.map((m) => ({ ...m, nombre: nombrePropio(m.nombre) })) }));
-      setEstado({ datos: { usuarios, equipos, apps: matriz.apps, accesos: matriz.accesos, uso }, cargando: false, error: null });
+      setEstado({ datos: { usuarios, equipos, apps: matriz.apps, accesos: matriz.accesos, administradores: matriz.administradores ?? [], uso }, cargando: false, error: null });
     } catch (err) {
       setEstado((anterior) => ({ ...anterior, cargando: false, error: err.message }));
     }
@@ -179,8 +186,8 @@ export function AdminDatos({ children }) {
 
   const indices = useMemo(() => (estado.datos ? indexar(estado.datos) : null), [estado.datos]);
   const valor = useMemo(
-    () => ({ ...estado, ...indices, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar }),
-    [estado, indices, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar]
+    () => ({ ...estado, ...indices, delegado, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar }),
+    [estado, indices, delegado, recargar, alEntrar, preguntarAlEntrar, cerrarAlEntrar]
   );
   return <Contexto.Provider value={valor}>{children}</Contexto.Provider>;
 }

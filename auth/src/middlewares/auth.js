@@ -2,7 +2,7 @@
 // nunca se confia en lo que diga el token sobre privilegios. requireAdmin exige ademas que no tenga un cambio de contraseña pendiente.
 const { verifyAccessToken, ACCESS_COOKIE_NAME } = require('../utils/security');
 const ApiError = require('../utils/ApiError');
-const { Usuario } = require('../models');
+const { Usuario, AppAdministrador } = require('../models');
 
 async function requireAuth(req, res, next) {
   const token = req.cookies?.[ACCESS_COOKIE_NAME];
@@ -32,4 +32,25 @@ function requireAdmin(req, res, next) {
   next();
 }
 
-module.exports = { requireAuth, requireAdmin };
+// Administracion delegada: deja pasar al administrador del portal (req.alcance = null: todo) y a quien administra alguna
+// app (req.alcance = Set de ids de esas apps). Cada servicio filtra o rechaza segun req.alcance. Mismas reglas que
+// requireAdmin para la suplantacion y el cambio de contraseña pendiente.
+async function requireAdminDeApps(req, res, next) {
+  if (req.suplantador) return next(new ApiError(403, 'No se puede administrar mientras entras como otra persona'));
+  if (req.usuario?.debe_cambiar_password) return next(new ApiError(403, 'Debes cambiar tu contraseña antes de continuar'));
+  if (req.usuario?.es_admin) {
+    req.alcance = null;
+    return next();
+  }
+  const filas = await AppAdministrador.findAll({ where: { usuario_id: req.usuario.id }, attributes: ['app_id'], raw: true });
+  if (!filas.length) return next(new ApiError(403, 'Acceso restringido a administradores'));
+  req.alcance = new Set(filas.map((f) => f.app_id));
+  next();
+}
+
+// Lanza 403 si el alcance no incluye la app (null = administrador del portal: todo).
+function exigirApp(alcance, appId) {
+  if (alcance && !alcance.has(Number(appId))) throw new ApiError(403, 'No administras esta aplicación');
+}
+
+module.exports = { requireAuth, requireAdmin, requireAdminDeApps, exigirApp };

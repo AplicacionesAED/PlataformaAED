@@ -1,11 +1,12 @@
-// /api/apps/:slug/admin/* -- administracion de usuarios y roles DENTRO de cada app (solo es_admin). Ver
-// docs/ADMIN-CENTRALIZADA.md y appAdmin.service.js.
+// /api/apps/:slug/admin/* -- administracion de usuarios y roles DENTRO de cada app. Ver docs/ADMIN-CENTRALIZADA.md y
+// appAdmin.service.js. Quien administra la app (administracion delegada) lee y asigna roles a personas; crear, editar o
+// borrar roles es solo del administrador del portal.
 const express = require('express');
 const { z } = require('zod');
 const validate = require('../../middlewares/validate');
 const asyncHandler = require('../../utils/asyncHandler');
 const { ok } = require('../../utils/ApiResponse');
-const { requireAuth, requireAdmin } = require('../../middlewares/auth');
+const { requireAuth, requireAdmin, requireAdminDeApps } = require('../../middlewares/auth');
 const { ctx } = require('../usuario/usuario.controller');
 const service = require('./appAdmin.service');
 
@@ -23,17 +24,18 @@ const rolSchema = z.object({ nombre: nombreRol, permisos: z.array(z.string().min
 const rolCambioSchema = z.object({ nombre: nombreRol.optional(), permisos: z.array(z.string().min(1).max(100)).max(200).optional(), campos: campos.optional() });
 
 const router = express.Router({ mergeParams: true });
-router.use(requireAuth, requireAdmin);
+router.use(requireAuth);
 
 const slug = (req) => String(req.params.slug ?? '').toLowerCase();
 const h = (fn) => asyncHandler(async (req, res) => ok(res, (await fn(req)) ?? null));
 
-router.get('/esquema', h((req) => service.esquema(slug(req))));
-router.get('/usuarios', h((req) => service.usuarios(slug(req))));
-router.get('/opciones/:campo', h((req) => service.opciones(slug(req), req.params.campo, String(req.query.q ?? '').slice(0, 100))));
-router.put('/personas/:usuarioId', validate(personaSchema), h((req) => service.guardarPersona(slug(req), Number(req.params.usuarioId), req.body, ctx(req))));
-router.post('/usuarios/desactivar', validate(correoSchema), h((req) => service.desactivar(slug(req), req.body.email, ctx(req))));
-router.post('/usuarios/reactivar', validate(correoSchema), h((req) => service.reactivar(slug(req), req.body.email, ctx(req))));
+router.get('/esquema', requireAdminDeApps, h((req) => service.esquema(slug(req), req.alcance)));
+router.get('/usuarios', requireAdminDeApps, h((req) => service.usuarios(slug(req), req.alcance)));
+router.get('/opciones/:campo', requireAdminDeApps, h((req) => service.opciones(slug(req), req.params.campo, String(req.query.q ?? '').slice(0, 100), req.alcance)));
+router.put('/personas/:usuarioId', requireAdminDeApps, validate(personaSchema), h((req) => service.guardarPersona(slug(req), Number(req.params.usuarioId), req.body, ctx(req), req.alcance)));
+router.post('/usuarios/desactivar', requireAdminDeApps, validate(correoSchema), h((req) => service.desactivar(slug(req), req.body.email, ctx(req), req.alcance)));
+router.post('/usuarios/reactivar', requireAdminDeApps, validate(correoSchema), h((req) => service.reactivar(slug(req), req.body.email, ctx(req), req.alcance)));
+router.use(requireAdmin);
 router.post('/roles', validate(rolSchema), h((req) => service.crearRol(slug(req), req.body, ctx(req))));
 router.put('/roles/:nombre', validate(rolCambioSchema), h((req) => service.actualizarRol(slug(req), req.params.nombre, req.body, ctx(req))));
 router.delete('/roles/:nombre', h((req) => service.eliminarRol(slug(req), req.params.nombre, ctx(req))));

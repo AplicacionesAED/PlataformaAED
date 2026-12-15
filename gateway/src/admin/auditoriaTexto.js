@@ -21,6 +21,8 @@ export const ACCIONES = {
   'acceso.conceder': 'Acceso concedido',
   'acceso.revocar': 'Acceso quitado',
   'app.actualizar': 'Aplicación modificada',
+  'app.administrador.agregar': 'Administrador de la aplicación agregado',
+  'app.administrador.quitar': 'Administrador de la aplicación quitado',
   'servicio.registrar': 'Alta desde una aplicación',
   'servicio.quitar-acceso': 'Acceso quitado desde una aplicación',
   'servicio.cambiar-correo': 'Correo cambiado desde una aplicación',
@@ -54,6 +56,10 @@ export function describir(f, ix) {
   const pedido = d.solicitadoPor ? `, a pedido de ${d.solicitadoPor}` : '';
 
   switch (f.accion) {
+    case 'app.administrador.agregar':
+      return `${actor} hizo a ${persona(d.usuarioId)} administrador de ${app(d.app)}.`;
+    case 'app.administrador.quitar':
+      return `${actor} quitó a ${persona(d.usuarioId)} como administrador de ${app(d.app)}.`;
     case 'login.ok':
       return `${actor} entró al portal ${d.metodo === 'microsoft' ? 'con su cuenta de Microsoft' : 'con su correo y contraseña'}.`;
 
