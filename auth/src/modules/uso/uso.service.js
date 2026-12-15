@@ -1,11 +1,17 @@
-// Uso de cada app por persona y dia, a partir del latido de actividad. Cada latido contado suma los minutos que separa el
-// script entre avisos (MINUTOS_POR_LATIDO); dos latidos muy seguidos (varias pestañas abiertas) no suman dos veces.
+// Uso de cada app por persona y dia, y visitas (entrada, salida y segundos por app y modulo), a partir del latido de actividad
+// (gateway/public/actividad.js). El script manda los segundos que la persona uso la pagina desde el aviso anterior; el servidor
+// no confia a ciegas: nunca suma mas que el tiempo transcurrido desde el aviso anterior de esa visita (mas un margen).
+// Un script viejo (aun en cache del navegador) manda solo la ruta: cuenta como antes, 2 minutos por aviso.
 const { QueryTypes } = require('sequelize');
 const sequelize = require('../../config/db');
 const { App, Usuario } = require('../../models');
 
-const MINUTOS_POR_LATIDO = 2;
+const SEGUNDOS_LATIDO_VIEJO = 120;
 const SEPARACION_MINIMA_S = 90;
+// Una visita nueva no puede traer mas de lo que el script acumula antes de su primer aviso (avisa cada minuto).
+const MAX_PRIMER_AVISO_S = 90;
+const MARGEN_S = 15;
+const DIAS_VISITAS = 90;
 const ZONA = 'America/Bogota';
 
 // Dia en hora de Colombia, como 'YYYY-MM-DD'.
@@ -23,29 +29,80 @@ async function appPorSlug(slug) {
   return catalogo.get(slug) ?? null;
 }
 
-async function appDeRuta(ruta) {
-  if (typeof ruta !== 'string') return null;
-  const tramo = ruta.split('?')[0].split('/').filter(Boolean)[0];
-  return tramo ? appPorSlug(tramo.toLowerCase()) : null;
+const tramos = (ruta) => (typeof ruta === 'string' ? ruta.split('?')[0].split('/').filter(Boolean).map((t) => t.toLowerCase()) : []);
+
+// App y modulo de la ruta: /cartera/negocios/12 -> Cartera, "negocios". En el portal (/admin/personas) la app es NULL y el
+// modulo es el primer tramo. Un tramo que es un numero (un id) no es modulo.
+async function ubicar(ruta) {
+  const [primero, segundo] = tramos(ruta);
+  const appId = primero ? await appPorSlug(primero) : null;
+  const tramo = appId ? segundo : primero;
+  const modulo = tramo && !/^\d+$/.test(tramo) ? tramo.slice(0, 60) : null;
+  return { appId, modulo };
 }
 
-// Registra un latido de la persona en la ruta dada. Fuera de una app (el portal) solo deja la ultima app en NULL.
-async function registrar(usuario, ruta, ahora = new Date()) {
-  const appId = await appDeRuta(ruta);
-  if (usuario.ultima_app_id !== appId) await Usuario.update({ ultima_app_id: appId }, { where: { id: usuario.id } });
-  if (!appId) return;
+async function sumarUsoApp(usuarioId, appId, segundos, ahora, { viejo = false } = {}) {
   await sequelize.query(
-    `INSERT INTO uso_apps (usuario_id, app_id, dia, minutos, ultima)
-     VALUES (:usuarioId, :appId, :dia, :minutos, :ahora)
+    `INSERT INTO uso_apps (usuario_id, app_id, dia, segundos, ultima)
+     VALUES (:usuarioId, :appId, :dia, :segundos, :ahora)
      ON CONFLICT (usuario_id, app_id, dia) DO UPDATE SET
-       minutos = uso_apps.minutos + CASE WHEN :ahora - uso_apps.ultima >= make_interval(secs => :separacion) THEN :minutos ELSE 0 END,
+       segundos = uso_apps.segundos + CASE WHEN NOT :viejo OR :ahora - uso_apps.ultima >= make_interval(secs => :separacion) THEN :segundos ELSE 0 END,
        ultima = GREATEST(uso_apps.ultima, :ahora)`,
-    { replacements: { usuarioId: usuario.id, appId, dia: diaDe(ahora), minutos: MINUTOS_POR_LATIDO, ahora, separacion: SEPARACION_MINIMA_S } }
+    { replacements: { usuarioId, appId, dia: diaDe(ahora), segundos, ahora, viejo, separacion: SEPARACION_MINIMA_S } }
+  );
+}
+
+// Las visitas viejas se borran de vez en cuando (a lo sumo una vez por hora, por proceso).
+let ultimaPoda = 0;
+async function podarVisitas(ahora) {
+  if (ahora - ultimaPoda < 60 * 60 * 1000) return;
+  ultimaPoda = ahora.getTime();
+  await sequelize.query(`DELETE FROM visitas WHERE inicio < :limite`, { replacements: { limite: new Date(ahora.getTime() - DIAS_VISITAS * 24 * 60 * 60 * 1000) } });
+}
+
+// Registra un aviso de la persona: { ruta, segundos, visita }. Devuelve los segundos que se contaron.
+async function registrar(usuario, { ruta, segundos, visita } = {}, ahora = new Date()) {
+  const { appId, modulo } = await ubicar(ruta);
+  if (usuario.ultima_app_id !== appId) await Usuario.update({ ultima_app_id: appId }, { where: { id: usuario.id } });
+
+  if (!Number.isFinite(segundos) || !visita) {
+    if (appId) await sumarUsoApp(usuario.id, appId, SEGUNDOS_LATIDO_VIEJO, ahora, { viejo: true });
+    return 0;
+  }
+
+  const [previa] = await sequelize.query(`SELECT fin FROM visitas WHERE usuario_id = :usuarioId AND clave = :visita`, {
+    replacements: { usuarioId: usuario.id, visita },
+    type: QueryTypes.SELECT,
+  });
+  const tope = previa ? Math.max(0, (ahora - new Date(previa.fin)) / 1000) + MARGEN_S : MAX_PRIMER_AVISO_S;
+  const contados = Math.max(0, Math.min(Math.round(segundos), Math.round(tope)));
+  if (!previa && contados === 0) return 0; // abrio y no la uso: no es una visita
+
+  await sequelize.query(
+    previa
+      ? `UPDATE visitas SET fin = :ahora, segundos = segundos + :contados WHERE usuario_id = :usuarioId AND clave = :visita`
+      : `INSERT INTO visitas (usuario_id, clave, app_id, modulo, inicio, fin, segundos)
+         VALUES (:usuarioId, :visita, :appId, :modulo, :inicio, :ahora, :contados)
+         ON CONFLICT (usuario_id, clave) DO UPDATE SET fin = :ahora, segundos = visitas.segundos + :contados`,
+    { replacements: { usuarioId: usuario.id, visita, appId, modulo, ahora, contados, inicio: new Date(ahora.getTime() - contados * 1000) } }
+  );
+  if (appId && contados > 0) await sumarUsoApp(usuario.id, appId, contados, ahora);
+  await podarVisitas(ahora);
+  return contados;
+}
+
+// Visitas de una persona en los ultimos `dias`, la mas reciente primero.
+async function visitas(usuarioId, { dias = 7, limite = 60 } = {}) {
+  return sequelize.query(
+    `SELECT id, app_id AS "appId", modulo, inicio, fin, segundos FROM visitas
+     WHERE usuario_id = :usuarioId AND inicio >= :desde ORDER BY inicio DESC LIMIT :limite`,
+    { replacements: { usuarioId, desde: new Date(Date.now() - dias * 24 * 60 * 60 * 1000), limite }, type: QueryTypes.SELECT }
   );
 }
 
 // Resumen para el panel:
-//   personas: por persona y app, la ultima vez que la uso (desde siempre) y los minutos y dias de uso de los ultimos 30 dias.
+//   personas: por persona y app, la ultima vez que la uso (desde siempre) y los minutos (redondeados) y dias de uso de los
+//   ultimos 30 dias.
 //   apps: por app, cuantas personas distintas la usaron hoy, en 7 y en 30 dias.
 async function resumen(ahora = new Date()) {
   const hoy = diaDe(ahora);
@@ -54,7 +111,7 @@ async function resumen(ahora = new Date()) {
   const desde7 = hace(6);
   const personas = await sequelize.query(
     `SELECT usuario_id AS "usuarioId", app_id AS "appId", MAX(ultima) AS ultima,
-            COALESCE(SUM(minutos) FILTER (WHERE dia >= :desde30), 0)::int AS minutos30,
+            ROUND(COALESCE(SUM(segundos) FILTER (WHERE dia >= :desde30), 0) / 60.0)::int AS minutos30,
             COUNT(*) FILTER (WHERE dia >= :desde30)::int AS dias30
      FROM uso_apps GROUP BY usuario_id, app_id`,
     { replacements: { desde30 }, type: QueryTypes.SELECT }
@@ -70,4 +127,4 @@ async function resumen(ahora = new Date()) {
   return { personas, apps };
 }
 
-module.exports = { registrar, resumen, diaDe, MINUTOS_POR_LATIDO };
+module.exports = { registrar, resumen, visitas, diaDe };

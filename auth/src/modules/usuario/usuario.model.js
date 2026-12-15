@@ -29,6 +29,8 @@ const Usuario = sequelize.define(
     ultima_actividad: { type: DataTypes.DATE, allowNull: true },
     // App del ultimo latido (NULL = el portal o ninguna): para mostrar "En linea en Cartera".
     ultima_app_id: { type: DataTypes.INTEGER, allowNull: true },
+    // Ultima vez que salio (cerro, oculto o dejo de usar la pagina, segun el latido): apaga el "En linea" sin esperar.
+    ultima_salida: { type: DataTypes.DATE, allowNull: true },
   },
   { tableName: 'usuarios', underscored: true, createdAt: 'creado_en', updatedAt: 'actualizado_en' }
 );

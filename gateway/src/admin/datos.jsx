@@ -140,7 +140,7 @@ export function AdminDatos({ children }) {
     recargar();
   }, [recargar]);
 
-  // Actividad en vivo: cada minuto (con la pestaña visible) trae la ultima actividad de cada persona (y en que app) y el
+  // Actividad en vivo: cada 30 segundos (con la pestaña visible) trae la ultima actividad de cada persona (y en que app) y el
   // resumen de uso. Siempre crea un estado nuevo, asi tambien se actualizan los "hace N min" aunque nadie haya cambiado.
   useEffect(() => {
     const refrescar = async () => {
@@ -152,8 +152,8 @@ export function AdminDatos({ children }) {
           if (!anterior.datos) return anterior;
           const usuarios = anterior.datos.usuarios.map((u) => {
             const f = porId.get(u.id);
-            return f && (f.ultimaActividad !== u.ultimaActividad || f.ultimaAppId !== u.ultimaAppId)
-              ? { ...u, ultimaActividad: f.ultimaActividad, ultimaAppId: f.ultimaAppId }
+            return f && (f.ultimaActividad !== u.ultimaActividad || f.ultimaAppId !== u.ultimaAppId || f.ultimaSalida !== u.ultimaSalida)
+              ? { ...u, ultimaActividad: f.ultimaActividad, ultimaAppId: f.ultimaAppId, ultimaSalida: f.ultimaSalida }
               : u;
           });
           return { ...anterior, datos: { ...anterior.datos, usuarios, uso: uso ?? anterior.datos.uso } };
@@ -162,7 +162,7 @@ export function AdminDatos({ children }) {
         // Sin red o sesion vencida: la proxima vuelta lo intenta de nuevo; la carga completa ya muestra sus errores.
       }
     };
-    const id = setInterval(refrescar, 60 * 1000);
+    const id = setInterval(refrescar, 30 * 1000);
     return () => clearInterval(id);
   }, []);
 

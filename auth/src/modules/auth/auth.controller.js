@@ -56,8 +56,13 @@ const me = asyncHandler(async (req, res) => {
 
 // Sin limpiar cookies si falla: el latido nunca debe cerrar una sesion.
 const actividad = asyncHandler(async (req, res) => {
-  const ruta = typeof req.body?.ruta === 'string' ? req.body.ruta.slice(0, 200) : null;
-  await service.latido(req.cookies?.[REFRESH_COOKIE_NAME], ruta);
+  const b = req.body ?? {};
+  await service.latido(req.cookies?.[REFRESH_COOKIE_NAME], {
+    ruta: typeof b.ruta === 'string' ? b.ruta.slice(0, 200) : null,
+    segundos: typeof b.segundos === 'number' ? b.segundos : undefined,
+    visita: typeof b.visita === 'string' && /^[\w-]{8,40}$/.test(b.visita) ? b.visita : null,
+    salio: b.salio === true,
+  });
   return noContent(res);
 });
 

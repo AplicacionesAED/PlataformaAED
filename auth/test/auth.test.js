@@ -126,13 +126,14 @@ describe('portal-auth (HTTP)', () => {
       assert.ok(acciones.includes('login.ok') && acciones.includes('login.fallido'));
     });
 
-    it('el intento fallido guarda el motivo (la persona recibe siempre la misma respuesta)', async () => {
+    it('el intento fallido guarda el motivo (la persona recibe siempre la misma respuesta, salvo el correo corporativo)', async () => {
       await persona('ana@gmail.test');
       await persona('ina@gmail.test', { activo: false });
       await persona('sin@gmail.test', { password_hash: null });
       await persona('jefa@aed.com.co');
       for (const correo of ['ana@gmail.test', 'ina@gmail.test', 'sin@gmail.test', 'jefa@aed.com.co', 'nadie@gmail.test']) {
-        assert.equal((await cliente().post('/api/auth/login', { email: correo, password: 'Mala-clave1!' })).status, 401);
+        // El corporativo recibe 409 para ir a Microsoft: depende solo del dominio, no dice si la cuenta existe.
+        assert.equal((await cliente().post('/api/auth/login', { email: correo, password: 'Mala-clave1!' })).status, correo.endsWith('@aed.com.co') ? 409 : 401);
       }
       const motivos = Object.fromEntries((await Auditoria.findAll({ where: { accion: 'login.fallido' } })).map((a) => [a.detalle.email, a.detalle.motivo]));
       assert.deepEqual(motivos, { 'ana@gmail.test': 'password', 'ina@gmail.test': 'inactivo', 'sin@gmail.test': 'sin-password', 'jefa@aed.com.co': 'corporativo', 'nadie@gmail.test': 'no-existe' });
@@ -143,7 +144,7 @@ describe('portal-auth (HTTP)', () => {
     const actividad = async (id) => (await Usuario.findByPk(id)).ultima_actividad;
     const hace = (min) => new Date(Date.now() - min * 60 * 1000);
 
-    it('se marca al entrar, al renovar la sesión y al abrir el portal (este, a lo sumo cada minuto)', async () => {
+    it('se marca al entrar, al renovar la sesión y al abrir el portal (este, a lo sumo cada 30 segundos)', async () => {
       const ana = await persona('ana@gmail.test');
       const { c } = await entrar('ana@gmail.test');
       const alEntrar = await actividad(ana.id);
@@ -156,9 +157,9 @@ describe('portal-auth (HTTP)', () => {
       // El ultimo inicio de sesion no cambia al renovar.
       assert.equal((await Usuario.findByPk(ana.id)).ultimo_login.getTime(), alEntrar.getTime());
 
-      await Usuario.update({ ultima_actividad: hace(0.5) }, { where: { id: ana.id } });
+      await Usuario.update({ ultima_actividad: hace(0.25) }, { where: { id: ana.id } });
       await c.get('/api/me');
-      assert.ok(Date.now() - (await actividad(ana.id)) > 20 * 1000); // reciente: no se reescribe
+      assert.ok(Date.now() - (await actividad(ana.id)) > 10 * 1000); // reciente: no se reescribe
       await Usuario.update({ ultima_actividad: hace(2) }, { where: { id: ana.id } });
       await c.get('/api/me');
       assert.ok(Date.now() - (await actividad(ana.id)) < 5000);
@@ -202,7 +203,7 @@ describe('portal-auth (HTTP)', () => {
       assert.equal(fila.ultimoLogin, null);
 
       const ligera = (await c.get('/api/usuarios/actividad')).body.data.find((u) => u.id === ana.id);
-      assert.deepEqual(Object.keys(ligera).sort(), ['id', 'ultimaActividad', 'ultimaAppId']);
+      assert.deepEqual(Object.keys(ligera).sort(), ['id', 'ultimaActividad', 'ultimaAppId', 'ultimaSalida']);
       assert.equal(new Date(ligera.ultimaActividad).getTime(), (await actividad(ana.id)).getTime());
       const { c: comun } = await entrar('ana@gmail.test');
       assert.equal((await comun.get('/api/usuarios/actividad')).status, 403);
@@ -211,10 +212,11 @@ describe('portal-auth (HTTP)', () => {
 
   describe('uso de cada app', () => {
     const db = sequelize;
-    const usos = () => db.query('SELECT usuario_id, app_id, dia, minutos, ultima FROM uso_apps ORDER BY id', { type: 'SELECT' });
+    const usos = () => db.query('SELECT usuario_id, app_id, dia, segundos, ultima FROM uso_apps ORDER BY id', { type: 'SELECT' });
+    const visitas = () => db.query('SELECT usuario_id, clave, app_id, modulo, inicio, fin, segundos FROM visitas ORDER BY id', { type: 'SELECT' });
     const idDe = async (slug) => (await App.findOne({ where: { slug } })).id;
 
-    it('el latido registra la app de la ruta, una fila por día, sin sumar dos veces latidos seguidos', async () => {
+    it('un latido viejo (solo la ruta) registra la app, una fila por día, sin sumar dos veces latidos seguidos', async () => {
       const ana = await persona('ana@gmail.test');
       const { c } = await entrar('ana@gmail.test');
       const cartera = await idDe('cartera');
@@ -223,24 +225,89 @@ describe('portal-auth (HTTP)', () => {
       let filas = await usos();
       assert.equal(filas.length, 1);
       assert.equal(filas[0].app_id, cartera);
-      assert.equal(filas[0].minutos, 2);
+      assert.equal(filas[0].segundos, 120);
       assert.equal((await Usuario.findByPk(ana.id)).ultima_app_id, cartera);
 
       // Otra pestaña al instante: no suma.
       await c.post('/api/auth/actividad', { ruta: '/cartera/' });
-      assert.equal((await usos())[0].minutos, 2);
+      assert.equal((await usos())[0].segundos, 120);
 
       // Dos minutos despues: suma.
       await db.query("UPDATE uso_apps SET ultima = ultima - interval '2 minutes'");
       await c.post('/api/auth/actividad', { ruta: '/cartera/' });
       filas = await usos();
       assert.equal(filas.length, 1);
-      assert.equal(filas[0].minutos, 4);
+      assert.equal(filas[0].segundos, 240);
 
       // Otra app: otra fila, y pasa a ser la ultima app.
       await c.post('/api/auth/actividad', { ruta: '/siger/inspecciones' });
       assert.equal((await usos()).length, 2);
       assert.equal((await Usuario.findByPk(ana.id)).ultima_app_id, await idDe('siger'));
+    });
+
+    it('el latido con segundos suma lo que la persona usó, nunca más que el tiempo transcurrido, y arma la visita', async () => {
+      const ana = await persona('ana@gmail.test');
+      const { c } = await entrar('ana@gmail.test');
+      const cartera = await idDe('cartera');
+      const aviso = (cuerpo) => c.post('/api/auth/actividad', { ruta: '/cartera/negocios/12', visita: 'visita-0001', ...cuerpo });
+
+      // Abrir sin usar no crea visita ni suma.
+      assert.equal((await aviso({ segundos: 0 })).status, 204);
+      assert.equal((await visitas()).length, 0);
+      // Primer aviso: lo que trae, con un tope (no puede traer horas).
+      await aviso({ segundos: 5000 });
+      let [v] = await visitas();
+      assert.deepEqual([v.app_id, v.modulo, v.segundos], [cartera, 'negocios', 90]);
+      assert.equal((await usos())[0].segundos, 90);
+      // Un minuto despues trae 50 s: suman. Al instante trae 300: solo cuenta el tiempo transcurrido (mas el margen).
+      await db.query("UPDATE visitas SET fin = fin - interval '60 seconds'");
+      await aviso({ segundos: 50 });
+      await aviso({ segundos: 300 });
+      [v] = await visitas();
+      assert.ok(v.segundos >= 140 && v.segundos <= 156, `segundos: ${v.segundos}`);
+      assert.equal((await usos())[0].segundos, v.segundos);
+      // Otro modulo con otra visita: otra fila.
+      await c.post('/api/auth/actividad', { ruta: '/cartera/fiducia', visita: 'visita-0002', segundos: 10 });
+      assert.deepEqual((await visitas()).map((x) => x.modulo), ['negocios', 'fiducia']);
+      // Una visita mal formada se trata como un latido viejo (sin visita).
+      assert.equal((await c.post('/api/auth/actividad', { ruta: '/cartera/', visita: 'x', segundos: 10 })).status, 204);
+      assert.equal((await visitas()).length, 2);
+    });
+
+    it('al salir se apaga el "En línea" y al volver se marca de inmediato', async () => {
+      const ana = await persona('ana@gmail.test');
+      const { c } = await entrar('ana@gmail.test');
+      await c.post('/api/auth/actividad', { ruta: '/cartera/', visita: 'visita-0001', segundos: 20 });
+      await c.post('/api/auth/actividad', { ruta: '/cartera/', visita: 'visita-0001', segundos: 5, salio: true });
+      let u = await Usuario.findByPk(ana.id);
+      assert.ok(u.ultima_salida && u.ultima_salida >= u.ultima_actividad);
+      // Vuelve al instante: aunque la actividad sea reciente, se reescribe para quedar despues de la salida.
+      await new Promise((r) => setTimeout(r, 20));
+      await c.post('/api/auth/actividad', { ruta: '/cartera/', visita: 'visita-0002', segundos: 0 });
+      u = await Usuario.findByPk(ana.id);
+      assert.ok(u.ultima_actividad > u.ultima_salida);
+      // Cerrar sesion tambien es salir.
+      await c.post('/api/auth/logout');
+      assert.ok((await Usuario.findByPk(ana.id)).ultima_salida > u.ultima_actividad);
+      u = await Usuario.findByPk(ana.id);
+      // El panel recibe la salida.
+      await persona('adm@gmail.test', { es_admin: true });
+      const { c: adm } = await entrar('adm@gmail.test');
+      const fila = (await adm.get('/api/usuarios/actividad')).body.data.find((x) => x.id === ana.id);
+      assert.equal(new Date(fila.ultimaSalida).getTime(), u.ultima_salida.getTime());
+    });
+
+    it('el panel ve las visitas de una persona, la que empezó más reciente primero (solo administradores)', async () => {
+      await persona('adm@gmail.test', { es_admin: true });
+      const ana = await persona('ana@gmail.test');
+      const { c } = await entrar('ana@gmail.test');
+      await c.post('/api/auth/actividad', { ruta: '/admin/personas', visita: 'visita-0001', segundos: 30 });
+      await c.post('/api/auth/actividad', { ruta: '/siger/inspecciones', visita: 'visita-0002', segundos: 40 });
+      const { c: adm } = await entrar('adm@gmail.test');
+      const { status, body } = await adm.get(`/api/usuarios/${ana.id}/visitas`);
+      assert.equal(status, 200);
+      assert.deepEqual(body.data.map((x) => [x.appId, x.modulo, x.segundos]), [[null, 'admin', 30], [await idDe('siger'), 'inspecciones', 40]]);
+      assert.equal((await c.get(`/api/usuarios/${ana.id}/visitas`)).status, 403);
     });
 
     it('el portal, una ruta desconocida o sin ruta no cuentan como uso de una app', async () => {
@@ -272,9 +339,9 @@ describe('portal-auth (HTTP)', () => {
       const hoy = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
       const dia = (n) => new Date(Date.now() - n * 24 * 60 * 60 * 1000).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
       await db.query(
-        `INSERT INTO uso_apps (usuario_id, app_id, dia, minutos, ultima) VALUES
-         (:ana, :cartera, :hoy, 10, now()), (:ana, :cartera, :d3, 6, now() - interval '3 days'),
-         (:beto, :cartera, :d10, 4, now() - interval '10 days'), (:beto, :cartera, :d40, 8, now() - interval '40 days')`,
+        `INSERT INTO uso_apps (usuario_id, app_id, dia, segundos, ultima) VALUES
+         (:ana, :cartera, :hoy, 600, now()), (:ana, :cartera, :d3, 350, now() - interval '3 days'),
+         (:beto, :cartera, :d10, 240, now() - interval '10 days'), (:beto, :cartera, :d40, 480, now() - interval '40 days')`,
         { replacements: { ana: ana.id, beto: beto.id, cartera, hoy, d3: dia(3), d10: dia(10), d40: dia(40) } }
       );
       const { c } = await entrar('adm@gmail.test');

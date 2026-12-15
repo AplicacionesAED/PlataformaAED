@@ -24,6 +24,7 @@ function serializar(u) {
     ultimoLogin: u.ultimo_login,
     ultimaActividad: u.ultima_actividad,
     ultimaAppId: u.ultima_app_id,
+    ultimaSalida: u.ultima_salida,
     equipos: (u.equipos ?? []).map((e) => ({ id: e.id, nombre: e.nombre })),
   };
 }
@@ -42,8 +43,8 @@ async function listar() {
 // Solo la ultima actividad de cada persona (y en que app fue): el panel la consulta cada minuto para mostrar quien esta en
 // linea sin recargar toda la lista.
 async function actividad() {
-  const filas = await Usuario.findAll({ attributes: ['id', 'ultima_actividad', 'ultima_app_id'], raw: true });
-  return filas.map((f) => ({ id: f.id, ultimaActividad: f.ultima_actividad, ultimaAppId: f.ultima_app_id }));
+  const filas = await Usuario.findAll({ attributes: ['id', 'ultima_actividad', 'ultima_app_id', 'ultima_salida'], raw: true });
+  return filas.map((f) => ({ id: f.id, ultimaActividad: f.ultima_actividad, ultimaAppId: f.ultima_app_id, ultimaSalida: f.ultima_salida }));
 }
 
 // Contrasena temporal: se devuelve UNA vez en la respuesta y nunca se guarda en claro. La persona debe cambiarla al entrar.

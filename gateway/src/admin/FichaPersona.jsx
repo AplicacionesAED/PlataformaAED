@@ -8,12 +8,12 @@ import { Aviso, BotonIcono, Button, Cargando, Insignia, Modal } from '../compone
 import { ACCIONES, describir } from './auditoriaTexto.js';
 import { fijarMiembros, useDatos } from './datos.jsx';
 import { Avatar, IconoApp, IconoEquipo, MiniApp, tonoAccion } from './colores.jsx';
-import { TextoUso } from './Uso.jsx';
+import { TextoUso, Visitas } from './Uso.jsx';
 import { SelectorAplicacion, SelectorEquipo } from './Selector.jsx';
 import { enLinea, formatoFecha, formatoRelativo, ultimaHora } from './useCarga.js';
 import s from './Admin.module.css';
 
-// Ultima actividad: punto verde "En linea" (ultimos 5 min) con los minutos al lado, punto ambar si fue en la ultima hora y
+// Ultima actividad: punto verde "En linea" (ultimos 2 min, sin haber salido) con los minutos al lado, punto ambar si fue en la ultima hora y
 // solo el texto relativo si es mas vieja. Se usa en la tabla y en la ficha.
 // `conApp`: en linea, muestra la app donde esta (solo en la ficha; la tabla se queda con el tiempo).
 export function UltimaActividad({ p, conApp = false }) {
@@ -382,6 +382,12 @@ export default function FichaPersona({ id, onCerrar }) {
                   </Button>
                 </div>
               )}
+            </section>
+
+            <section className={s.fichaSeccion} aria-labelledby="ficha-visitas">
+              <h3 id="ficha-visitas">Visitas</h3>
+              <p className={s.sub}>Últimos 7 días. El tiempo cuenta solo mientras usa la página: pestaña visible, ventana al frente y actividad en los últimos 2 minutos.</p>
+              <Visitas persona={p} />
             </section>
 
             <section className={s.fichaSeccion} aria-labelledby="ficha-actividad">

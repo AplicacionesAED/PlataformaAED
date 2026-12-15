@@ -12,6 +12,7 @@ router.get('/actividad', controller.actividad);
 router.get('/uso', controller.usoApps);
 router.post('/', validate(crearUsuarioSchema), controller.crear);
 router.patch('/:id', validate(idParam, 'params'), validate(actualizarUsuarioSchema), controller.actualizar);
+router.get('/:id/visitas', validate(idParam, 'params'), controller.visitas);
 router.post('/:id/reset-password', validate(idParam, 'params'), controller.resetearPassword);
 
 module.exports = router;

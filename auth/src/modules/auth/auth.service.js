@@ -63,13 +63,15 @@ async function suplantadorVigente(id) {
 }
 
 // Ultima actividad: se marca al entrar, al renovar la sesion, al abrir el portal y con el latido (/auth/actividad) que
-// mandan el portal y las apps cada 2 minutos mientras la persona las usa. Lo que hace un administrador suplantando no
-// cuenta como actividad de la persona. Fuera del login se escribe a lo sumo cada ACTIVIDAD_CADA_MS.
-const ACTIVIDAD_CADA_MS = 60 * 1000;
+// mandan el portal y las apps cada minuto mientras la persona las usa. Lo que hace un administrador suplantando no
+// cuenta como actividad de la persona. Fuera del login se escribe a lo sumo cada ACTIVIDAD_CADA_MS, salvo justo despues de
+// una salida (asi el "En linea" vuelve de inmediato).
+const ACTIVIDAD_CADA_MS = 30 * 1000;
 async function marcarActividad(usuario, { suplantado = false, forzar = false } = {}) {
   if (suplantado) return;
   const ahora = new Date();
-  if (!forzar && usuario.ultima_actividad && ahora - usuario.ultima_actividad < ACTIVIDAD_CADA_MS) return;
+  const trasSalida = usuario.ultima_salida && (!usuario.ultima_actividad || usuario.ultima_salida >= usuario.ultima_actividad);
+  if (!forzar && !trasSalida && usuario.ultima_actividad && ahora - usuario.ultima_actividad < ACTIVIDAD_CADA_MS) return;
   await usuario.update({ ultima_actividad: ahora });
 }
 
@@ -216,15 +218,23 @@ async function terminarSuplantacion(token, ctx) {
 }
 
 // Latido: identifica a la persona por su token de renovacion SIN rotarlo, asi funciona aunque el token de acceso haya
-// vencido y no compite con la renovacion que hace la app (dos rotaciones a la vez podrian cerrar la sesion). `ruta` es la
-// pagina desde la que se envia: con ella se registra el uso de esa app (lo de una sesion suplantada no cuenta).
-async function latido(token, ruta) {
+// vencido y no compite con la renovacion que hace la app (dos rotaciones a la vez podrian cerrar la sesion). `aviso` trae la
+// pagina (`ruta`), los segundos de uso desde el aviso anterior, la visita y si la persona salio (cerro, oculto o dejo de usar
+// la pagina): con eso se registra el uso de la app y la visita (lo de una sesion suplantada no cuenta).
+async function latido(token, aviso) {
   const fila = token ? await RefreshToken.findOne({ where: { token_hash: security.hashRefreshToken(token) } }) : null;
   if (!fila || fila.revocado || fila.expira_en < new Date()) throw new ApiError(401, SESION_NO_VALIDA);
   const usuario = await Usuario.findByPk(fila.usuario_id);
   if (!usuario?.activo) throw new ApiError(401, SESION_NO_VALIDA);
-  await marcarActividad(usuario, { suplantado: Boolean(fila.suplantado_por) });
-  if (!fila.suplantado_por) await require('../uso/uso.service').registrar(usuario, ruta);
+  if (fila.suplantado_por) return;
+  const contados = await require('../uso/uso.service').registrar(usuario, aviso);
+  // Al salir: lo que uso hasta ese momento cuenta como actividad y la salida apaga el "En linea".
+  if (aviso.salio) {
+    const ahora = new Date();
+    await usuario.update(contados > 0 ? { ultima_actividad: ahora, ultima_salida: ahora } : { ultima_salida: ahora });
+    return;
+  }
+  await marcarActividad(usuario);
 }
 
 async function logout(token, ctx) {
@@ -232,6 +242,8 @@ async function logout(token, ctx) {
   const fila = await RefreshToken.findOne({ where: { token_hash: security.hashRefreshToken(token) } });
   if (!fila) return;
   if (!fila.revocado) await fila.update({ revocado: true, revocado_en: new Date() });
+  // Cerrar sesion es salir: apaga el "En linea" sin esperar (salvo al cerrar una suplantacion, que no es la persona).
+  if (!fila.suplantado_por) await Usuario.update({ ultima_salida: new Date() }, { where: { id: fila.usuario_id } });
   await auditoria.registrar({ ...ctx, actorId: fila.usuario_id, accion: 'logout', entidad: 'usuario', entidadId: fila.usuario_id });
 }
 
