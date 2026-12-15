@@ -331,6 +331,54 @@ describe('portal-auth (HTTP)', () => {
       assert.equal((await Usuario.findByPk(ana.id)).ultima_app_id, null);
     });
 
+    it('accesos sin uso: directo o por equipo, solo en la ventana medida de cada app y no los recién dados', async () => {
+      const { Equipo, EquipoMiembro } = require('../src/models');
+      const [ana, beto, caro, dani, eva] = await Promise.all(['ana', 'beto', 'caro', 'dani', 'eva'].map((n) => persona(`${n}@gmail.test`)));
+      await Usuario.update({ activo: false }, { where: { id: eva.id } });
+      const cartera = await idDe('cartera');
+      const siger = await idDe('siger');
+      const hace = (dias) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+      const dia = (n) => hace(n).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+      // Cartera se mide desde hace 40 dias (ventana: 30); SIGER no tiene ningun registro (no se evalua).
+      await db.query(
+        `INSERT INTO uso_apps (usuario_id, app_id, dia, segundos, ultima) VALUES
+         (:ana, :cartera, :d40, 60, :t40), (:beto, :cartera, :d5, 60, :t5)`,
+        { replacements: { ana: ana.id, beto: beto.id, cartera, d40: dia(40), t40: hace(40), d5: dia(5), t5: hace(5) } }
+      );
+      const dar = (u, app, dias) => Acceso.create({ app_id: app, usuario_id: u.id, creado_en: hace(dias) });
+      await dar(ana, cartera, 60); // la uso hace 40 dias: sin uso en 30
+      await dar(beto, cartera, 60); // la uso hace 5 dias
+      await dar(caro, cartera, 3); // recien dada
+      await dar(eva, cartera, 60); // inactiva
+      await dar(ana, siger, 60); // app sin registros
+      const equipo = await Equipo.create({ nombre: 'Obra' });
+      await Acceso.create({ app_id: cartera, equipo_id: equipo.id, creado_en: hace(60) });
+      await EquipoMiembro.create({ equipo_id: equipo.id, usuario_id: dani.id, creado_en: hace(50) }); // por equipo, nunca la uso
+
+      const uso = require('../src/modules/uso/uso.service');
+      const { apps, filas } = await uso.sinUso();
+      assert.deepEqual(apps.map((a) => [a.appId, a.dias]), [[cartera, 30]]);
+      assert.deepEqual(filas.map((f) => [f.usuarioId, f.appId]).sort(), [[ana.id, cartera], [dani.id, cartera]].sort());
+      assert.ok(filas.find((f) => f.usuarioId === ana.id).ultima);
+      assert.equal(filas.find((f) => f.usuarioId === dani.id).ultima, null);
+    });
+
+    it('accesos sin uso: con menos de 30 días medidos, la ventana empieza en el primer registro de la app', async () => {
+      const ana = await persona('ana@gmail.test');
+      const beto = await persona('beto@gmail.test');
+      const cartera = await idDe('cartera');
+      const hace = (dias) => new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+      const dia = (n) => hace(n).toLocaleDateString('en-CA', { timeZone: 'America/Bogota' });
+      await db.query(`INSERT INTO uso_apps (usuario_id, app_id, dia, segundos, ultima) VALUES (:beto, :cartera, :d, 60, :t)`, {
+        replacements: { beto: beto.id, cartera, d: dia(10), t: hace(10) },
+      });
+      await Acceso.create({ app_id: cartera, usuario_id: ana.id, creado_en: hace(20) });
+      await Acceso.create({ app_id: cartera, usuario_id: beto.id, creado_en: hace(20) });
+      const { apps, filas } = await require('../src/modules/uso/uso.service').sinUso();
+      assert.ok(apps[0].dias >= 9 && apps[0].dias <= 11, `dias: ${apps[0].dias}`);
+      assert.deepEqual(filas.map((f) => f.usuarioId), [ana.id]);
+    });
+
     it('el panel recibe el resumen por persona y por app (solo administradores)', async () => {
       await persona('adm@gmail.test', { es_admin: true });
       const ana = await persona('ana@gmail.test');

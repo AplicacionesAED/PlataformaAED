@@ -61,6 +61,7 @@ export default function AplicacionesTab() {
                       {equipos.length ? equipos.map((e) => `Equipo ${e.nombre}`).join(' · ') : aMano}
                       {equipos.length > 0 && directas > 0 && ` · ${aMano}`}
                       {sobran > 0 && ` · ${sobran} ${sobran === 1 ? 'sobra' : 'sobran'}`}
+                      {ix.sinUso(a.id)?.personas.size > 0 && ` · ${ix.sinUso(a.id).personas.size} sin usarla en ${ix.sinUso(a.id).dias} días`}
                     </span>
                   </span>
                 </span>

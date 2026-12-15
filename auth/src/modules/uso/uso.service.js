@@ -124,7 +124,49 @@ async function resumen(ahora = new Date()) {
      FROM uso_apps WHERE dia >= :desde30 GROUP BY app_id`,
     { replacements: { hoy, desde7, desde30 }, type: QueryTypes.SELECT }
   );
-  return { personas, apps };
+  return { personas, apps, sinUso: await sinUso(ahora) };
 }
 
-module.exports = { registrar, resumen, visitas, diaDe };
+// Accesos sin uso: personas activas con acceso efectivo (directo o por un equipo) a una app activa que no la usaron en los
+// ultimos DIAS_SIN_USO dias. Solo cuenta lo que se pudo medir: para cada app, la ventana empieza como mucho en su primer
+// registro de uso (una app sin ningun registro no se evalua: quiza no carga el latido), y un acceso mas nuevo que la ventana
+// no se marca (no ha tenido tiempo de usarla). `apps` dice, por app, cuantos dias se miraron.
+const DIAS_SIN_USO = 30;
+async function sinUso(ahora = new Date()) {
+  const hace30 = new Date(ahora.getTime() - DIAS_SIN_USO * 24 * 60 * 60 * 1000);
+  const ventanas = await sequelize.query(
+    `SELECT app_id AS "appId", GREATEST(MIN(dia)::timestamp AT TIME ZONE :zona, :hace30::timestamptz) AS desde
+     FROM uso_apps GROUP BY app_id`,
+    { replacements: { zona: ZONA, hace30 }, type: QueryTypes.SELECT }
+  );
+  if (!ventanas.length) return { apps: [], filas: [] };
+  const apps = ventanas.map((v) => {
+    const desde = new Date(v.desde);
+    return { appId: v.appId, desde, dias: Math.max(1, Math.floor((ahora - desde) / (24 * 60 * 60 * 1000))) };
+  });
+  const filas = await sequelize.query(
+    `WITH ventanas AS (
+       SELECT * FROM unnest(ARRAY[:appIds]::int[], ARRAY[:desdes]::timestamptz[]) AS v(app_id, desde)
+     ), efectivos AS (
+       SELECT usuario_id, app_id, creado_en AS dado FROM accesos WHERE usuario_id IS NOT NULL
+       UNION ALL
+       SELECT m.usuario_id, a.app_id, GREATEST(a.creado_en, m.creado_en)
+       FROM accesos a JOIN equipo_miembros m ON m.equipo_id = a.equipo_id
+     ), accesos_persona AS (
+       SELECT usuario_id, app_id, MIN(dado) AS dado FROM efectivos GROUP BY usuario_id, app_id
+     )
+     SELECT ap.usuario_id AS "usuarioId", ap.app_id AS "appId", ap.dado,
+            (SELECT MAX(ultima) FROM uso_apps u WHERE u.usuario_id = ap.usuario_id AND u.app_id = ap.app_id) AS ultima
+     FROM accesos_persona ap
+     JOIN ventanas v ON v.app_id = ap.app_id
+     JOIN usuarios p ON p.id = ap.usuario_id AND p.activo
+     JOIN apps a ON a.id = ap.app_id AND a.activa
+     WHERE ap.dado <= v.desde
+       AND NOT EXISTS (SELECT 1 FROM uso_apps u WHERE u.usuario_id = ap.usuario_id AND u.app_id = ap.app_id AND u.ultima >= v.desde)
+     ORDER BY ap.app_id, ap.usuario_id`,
+    { replacements: { appIds: apps.map((a) => a.appId), desdes: apps.map((a) => a.desde) }, type: QueryTypes.SELECT }
+  );
+  return { apps, filas };
+}
+
+module.exports = { registrar, resumen, sinUso, visitas, diaDe };

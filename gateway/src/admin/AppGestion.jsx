@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, ExternalLink, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, UserX, Users, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, Clock, ExternalLink, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, UserX, Users, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { Aviso, BotonIcono, Button, Campo, Cargando, Insignia, Modal } from '../components/ui.jsx';
 import BuscarPersona from './BuscarPersona.jsx';
@@ -423,6 +423,10 @@ export function PersonasEnApp({ app, admin, conectada }) {
   const gestor = (u) => ix.gestionadoPor(accesoDe(u));
   const nombreGestor = (slug) => ix.appPorSlug.get(slug)?.nombre ?? slug;
   const sobranIds = useMemo(() => new Set(ix.redundantes(app.id).map((r) => r.persona.id)), [ix, app.id]);
+  // Personas activas con acceso que no la usaron en la ventana medida (null si la app aun no tiene registros de uso).
+  const sinUso = ix.sinUso(app.id);
+  const sinUsoDe = (f) => Boolean(sinUso && f.persona && f.conAcceso && sinUso.personas.has(f.persona.id));
+  const textoSinUso = sinUso ? `Sin uso en ${sinUso.dias} ${sinUso.dias === 1 ? 'día' : 'días'}` : null;
 
   const filas = useMemo(() => {
     const usuarios = ix.datos?.usuarios ?? [];
@@ -457,14 +461,17 @@ export function PersonasEnApp({ app, admin, conectada }) {
           ['inactivas', 'Inactivas', (f) => Boolean(f.app && !f.app.activo)],
           ['sin-usuario', `Sin usuario en ${app.nombre}`, (f) => f.conAcceso && !f.app],
           ['sin-acceso', 'Sin acceso en el portal', (f) => !f.conAcceso && Boolean(f.app?.activo)],
+          ...(sinUso ? [['sin-uso', textoSinUso, sinUsoDe]] : []),
         ]
       : [
           ['todas', 'Todas', () => true],
           ['activas', 'Activas', (f) => f.persona.activo],
           ['inactivas', 'Inactivas', (f) => !f.persona.activo],
           ['nunca', 'Nunca han entrado', (f) => !f.persona.ultimoLogin],
+          ...(sinUso ? [['sin-uso', textoSinUso, sinUsoDe]] : []),
         ],
-    [esquema, app.nombre]
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [esquema, app.nombre, sinUso]
   );
   const gestionadas = filas.filter((f) => f.accesoId && gestor(f.persona));
   const vias = [
@@ -695,6 +702,14 @@ export function PersonasEnApp({ app, admin, conectada }) {
       `${inactivosConAcceso.length} ${inactivosConAcceso.length === 1 ? 'desactivada' : 'desactivadas'} en ${app.nombre}`,
       'Tienen acceso en el portal, pero su cuenta en la aplicación está desactivada.',
       <Button key="b" variante="secundario" onClick={() => cambiar(setEstado)('inactivas')}>Ver</Button>,
+    ],
+    filas.some(sinUsoDe) && [
+      Clock,
+      `${filas.filter(sinUsoDe).length} ${filas.filter(sinUsoDe).length === 1 ? 'persona no la ha usado' : 'personas no la han usado'} en ${sinUso.dias} ${sinUso.dias === 1 ? 'día' : 'días'}`,
+      sinUso.dias < 30
+        ? `Tienen acceso desde antes de que se empezara a medir el uso de ${app.nombre} y no la han abierto desde entonces. Si no la necesitan, quita el acceso.`
+        : `Tienen acceso hace más de 30 días y no la han abierto en ese tiempo. Si no la necesitan, quita el acceso.`,
+      <Button key="b" variante="secundario" onClick={() => cambiar(setEstado)('sin-uso')}>Ver</Button>,
     ],
     sobranEnApp.length > 0 && [
       UserX,

@@ -110,8 +110,13 @@ function indexar({ usuarios, equipos, apps, accesos, uso }) {
   const usoPorApp = new Map((uso?.apps ?? []).map((u) => [u.appId, u]));
   const usoDe = (usuarioId, appId) => usoPorPersonaApp.get(`${usuarioId}-${appId}`) ?? null;
   const usoApp = (appId) => usoPorApp.get(appId) ?? null;
+  // Accesos sin uso (ver auth uso.service.js#sinUso): por app, cuantos dias se miraron y a quien no la uso en ese tiempo.
+  // null = esa app aun no tiene registros de uso (no se puede saber).
+  const sinUsoPorApp = new Map((uso?.sinUso?.apps ?? []).map((a) => [a.appId, { dias: a.dias, desde: a.desde, personas: new Map() }]));
+  for (const f of uso?.sinUso?.filas ?? []) sinUsoPorApp.get(f.appId)?.personas.set(f.usuarioId, f);
+  const sinUso = (appId) => sinUsoPorApp.get(appId) ?? null;
 
-  return { personaPorId, equipoPorId, appPorId, appPorSlug, directos, deEquipo, origenes, appsDe, gestionadoPor, impactoQuitarApp, impactoEliminarEquipo, redundantes, pierdeAlSalir, sobranAlEntrar, usoDe, usoApp };
+  return { personaPorId, equipoPorId, appPorId, appPorSlug, directos, deEquipo, origenes, appsDe, gestionadoPor, impactoQuitarApp, impactoEliminarEquipo, redundantes, pierdeAlSalir, sobranAlEntrar, usoDe, usoApp, sinUso };
 }
 
 const Contexto = createContext(null);
