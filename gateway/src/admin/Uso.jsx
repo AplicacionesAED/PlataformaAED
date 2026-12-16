@@ -220,7 +220,7 @@ export function UsoPorModulo({ app }) {
                     {abierta &&
                       ordenarLista(partes, columnas, enc.orden, (a, b) => b.segundos - a.segundos).map((p) => (
                         <tr key={p.modulo} className={s.filaParte}>
-                          <td>{nombreParte(app.slug, p.modulo)}</td>
+                          <td>{m.grupo ? nombreModulo(app.slug, p.modulo) : nombreParte(app.slug, p.modulo)}</td>
                           <CeldasUso m={p} total={total} />
                         </tr>
                       ))}

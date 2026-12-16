@@ -118,25 +118,56 @@ async function registrar(usuario, { ruta, segundos, visita } = {}, ahora = new D
 // Uso de una app por seccion (primer nivel del modulo) en los ultimos `dias` (de las visitas): tiempo, personas distintas,
 // visitas y la ultima vez; `partes` trae lo mismo por modulo completo (oliv/negocios, oliv/encargos...) cuando la seccion
 // tiene subsecciones. `desde` = la visita mas vieja registrada de la app (antes de eso no hay datos por modulo).
+// Grupos del menu lateral de cada app, para el uso por modulo: la primera parte de la direccion -> su grupo. Asi una seccion
+// que en la app cuelga de un grupo (Negocios de Baía Kristal, APU del Catalogo) se ve dentro de el, como Oliv. Lo que no esta
+// aqui es su propia seccion. Mantener al dia con el menu (utils/navModulos.jsx o AppShell.jsx de cada app).
+const GRUPOS_MENU = {
+  cartera: { baia: ['oportunidades', 'negocios', 'inventario', 'fiducia', 'resumen', 'dashboard', 'cartera-mora', 'otrosies'] },
+  bases: {
+    catalogo: ['catalogo', 'apus', 'especificaciones'],
+    proyectos: ['macroproyectos', 'comparativo'],
+    recursos: ['insumos', 'indicadores'],
+    documentacion: ['metodologia', 'tutorial'],
+  },
+  siger: { configuracion: ['usuarios', 'perfiles', 'frentes', 'notificaciones'] },
+  hrsm: { 'mi-espacio': ['mi-perfil', 'mis-solicitudes', 'mi-equipo'] },
+};
+function grupoDe(grupos, tramo) {
+  return Object.keys(grupos).find((g) => grupos[g].includes(tramo)) ?? null;
+}
+
 async function modulos(appId, { dias = 30 } = {}) {
   const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
+  const app = await App.findByPk(appId, { attributes: ['slug'], raw: true });
+  const grupos = GRUPOS_MENU[app?.slug] ?? {};
+  const pares = Object.entries(grupos).flatMap(([g, lista]) => lista.map((t) => [t, g]));
+  const casos = pares.map((_, i) => `WHEN :t${i} THEN :g${i}`).join(' ');
+  const enGrupo = Object.fromEntries(pares.flatMap(([t, g], i) => [[`t${i}`, t], [`g${i}`, g]]));
+  const primera = "NULLIF(split_part(modulo, '/', 1), '')";
+  const seccionSql = pares.length ? `COALESCE(CASE split_part(modulo, '/', 1) ${casos} END, ${primera})` : primera;
   const consulta = (columna) =>
     sequelize.query(
       `SELECT ${columna} AS modulo, SUM(segundos)::int AS segundos, COUNT(DISTINCT usuario_id)::int AS personas, COUNT(*)::int AS visitas, MAX(fin) AS ultima
        FROM visitas WHERE app_id = :appId AND inicio >= :desde AND COALESCE(split_part(modulo, '/', 1), '') NOT IN (:fuera)
        GROUP BY 1 ORDER BY SUM(segundos) DESC`,
-      { replacements: { appId, desde, fuera: SIN_MODULO }, type: QueryTypes.SELECT }
+      { replacements: { appId, desde, fuera: SIN_MODULO, ...enGrupo }, type: QueryTypes.SELECT }
     );
-  const [secciones, completos] = await Promise.all([consulta("NULLIF(split_part(modulo, '/', 1), '')"), consulta('modulo')]);
+  const [secciones, completos] = await Promise.all([consulta(seccionSql), consulta('modulo')]);
+  const seccionDe = (modulo) => {
+    const t = modulo?.split('/')[0] ?? null;
+    return (t && grupoDe(grupos, t)) ?? t;
+  };
+  // En un grupo cada parte es un modulo completo (Negocios, Negocios › Conciliación); en una seccion, lo que sigue a ella.
   const filas = secciones.map((s) => {
-    const partes = completos.filter((m) => (m.modulo?.split('/')[0] ?? null) === s.modulo);
-    return { ...s, partes: partes.length > 1 || (partes[0] && partes[0].modulo !== s.modulo) ? partes : [] };
+    const partes = completos.filter((m) => seccionDe(m.modulo) === s.modulo);
+    const grupo = s.modulo in grupos;
+    return { ...s, grupo, partes: grupo || partes.length > 1 || (partes[0] && partes[0].modulo !== s.modulo) ? partes : [] };
   });
-  const [primera] = await sequelize.query(`SELECT MIN(inicio) AS desde FROM visitas WHERE app_id = :appId`, {
+  const [inicio] = await sequelize.query(`SELECT MIN(inicio) AS desde FROM visitas WHERE app_id = :appId`, {
     replacements: { appId },
     type: QueryTypes.SELECT,
   });
-  return { dias, desde: primera?.desde ?? null, modulos: filas };
+  return { dias, desde: inicio?.desde ?? null, modulos: filas };
 }
 
 // Visitas de una persona en los ultimos `dias`, la mas reciente primero.

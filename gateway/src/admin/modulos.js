@@ -36,6 +36,7 @@ const COMUNES = {
 const POR_APP = {
   portal: { admin: 'Administración', aplicaciones: 'Aplicaciones', personas: 'Personas', equipos: 'Equipos' },
   cartera: {
+    baia: 'Baía Kristal',
     'cartera-mora': 'Cartera en mora',
     oliv: 'Oliv',
     hojas: 'Hojas',
@@ -82,8 +83,9 @@ const POR_APP = {
     'retiro-cesantias': 'Retiro de cesantías',
     'seguridad-social': 'Seguridad social',
     'importar-masivo': 'Importación masiva',
+    'mi-espacio': 'Mi espacio',
   },
-  bases: { apus: 'APU', especificaciones: 'Especificaciones' },
+  bases: { apus: 'APU', especificaciones: 'Especificaciones', documentacion: 'Documentación', indicadores: 'Indicadores históricos', comparativo: 'Comparativo de fases' },
   siger: { 'mis-hallazgos': 'Mis hallazgos', 'mis-asignaciones': 'Mis asignaciones' },
   companion: { actas: 'Reuniones', monitoreados: 'Monitoreados' },
   comercial: { documentacion: 'Documentación', tramites: 'Trámites' },

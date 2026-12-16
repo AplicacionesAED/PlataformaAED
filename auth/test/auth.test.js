@@ -313,9 +313,11 @@ describe('portal-auth (HTTP)', () => {
       const { c } = await entrar('adm@gmail.test');
       const r7 = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos?dias=7`)).body.data;
       assert.equal(r7.dias, 7);
-      assert.deepEqual(r7.modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas]), [['negocios', 80, 2, 2], ['fiducia', 20, 1, 1], [null, 10, 1, 1]]);
+      // Negocios y Fiducia van dentro de Baía Kristal (su grupo en el menu de Cartera); personas distintas por grupo.
+      assert.deepEqual(r7.modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas]), [['baia', 100, 2, 3], [null, 10, 1, 1]]);
+      assert.deepEqual(r7.modulos[0].partes.map((m) => [m.modulo, m.segundos, m.personas]), [['negocios', 80, 2], ['fiducia', 20, 1]]);
       const r30 = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos`)).body.data;
-      assert.deepEqual(r30.modulos[0].modulo, 'fiducia');
+      assert.deepEqual(r30.modulos[0].partes[0].modulo, 'fiducia');
       assert.ok(new Date(r30.desde) < new Date(Date.now() - 9 * 24 * 60 * 60 * 1000));
       assert.equal((await a.get(`/api/usuarios/uso/apps/${cartera}/modulos`)).status, 403);
       void ana;
@@ -343,10 +345,11 @@ describe('portal-auth (HTTP)', () => {
       ]);
       const { c } = await entrar('adm@gmail.test');
       const { modulos } = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos?dias=7`)).body.data;
-      // Seccion con sus partes (personas distintas por seccion, no la suma de las partes); el login no aparece.
-      assert.deepEqual(modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas]), [['oliv', 100, 2, 3], ['fiducia', 15, 1, 1]]);
+      // Seccion con sus partes (personas distintas por seccion, no la suma de las partes); el login no aparece. Fiducia va
+      // dentro de Baía Kristal, su grupo en el menu de Cartera, con cada modulo completo como parte.
+      assert.deepEqual(modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas, m.grupo]), [['oliv', 100, 2, 3, false], ['baia', 15, 1, 1, true]]);
       assert.deepEqual(modulos[0].partes.map((m) => [m.modulo, m.segundos, m.personas]), [['oliv/negocios', 50, 1], ['oliv/encargos/hojas', 30, 1], ['oliv/encargos', 20, 1]]);
-      assert.deepEqual(modulos[1].partes, []);
+      assert.deepEqual(modulos[1].partes.map((m) => [m.modulo, m.segundos]), [['fiducia', 15]]);
     });
 
     it('la pestaña o el paso de la dirección (?vista=, ?paso=) cuenta como parte de la página; lo demás de la consulta no', async () => {
