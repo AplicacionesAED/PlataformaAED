@@ -320,7 +320,10 @@ export default function FichaPersona({ id, onCerrar }) {
                       <span className={s.filaApp}>
                         <IconoApp app={a} tam={16} />
                         <span>
-                          {a.nombre}
+                          {/* A la administracion de la app, con esta persona abierta. */}
+                          <Link to={`/admin/aplicaciones/${a.slug}?persona=${p.id}`} className={s.enlace} title={`Administrar a ${p.nombre} en ${a.nombre}`}>
+                            {a.nombre}
+                          </Link>
                           {!a.activa ? <span className={s.sub}>Aplicación inactiva</span> : <TextoUso uso={ix.usoDe(p.id, a.id)} />}
                         </span>
                       </span>

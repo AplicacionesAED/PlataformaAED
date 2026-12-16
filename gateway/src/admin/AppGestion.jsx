@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, CircleAlert, ClipboardList, Clock, ExternalLink, KeyRound, Lock, Pencil, Plus, Search, ShieldCheck, Trash2, UserCheck, UserMinus, UserPlus, UserX, Users, X } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { api } from '../api/client.js';
 import { Aviso, BotonIcono, Button, Campo, Cargando, Insignia, Modal } from '../components/ui.jsx';
 import BuscarPersona from './BuscarPersona.jsx';
@@ -464,6 +465,24 @@ export function PersonasEnApp({ app, admin, conectada }) {
     }
     return lista.sort((x, y) => (x.persona?.nombre ?? x.app.nombre).localeCompare(y.persona?.nombre ?? y.app.nombre, 'es'));
   }, [admin.usuarios, esquema, ix, app.id]);
+
+  // Llegada desde la ficha de una persona (?persona=<id>): con la administracion conectada se abre su vista en la app; sin
+  // conectar, la lista queda filtrada por su correo. El parametro se quita al usarlo: cerrar el panel no lo vuelve a abrir.
+  const [params, setParams] = useSearchParams();
+  const personaPedida = Number(params.get('persona')) || null;
+  useEffect(() => {
+    if (!personaPedida || !ix.datos || (conectada && admin.cargando)) return;
+    const f = filas.find((x) => x.persona?.id === personaPedida);
+    if (f && esquema) setPanel({ tipo: 'fila', id: f.id });
+    else if (f) setQ(f.persona.email);
+    setParams(
+      (p) => {
+        p.delete('persona');
+        return p;
+      },
+      { replace: true }
+    );
+  }, [personaPedida, filas, esquema, conectada, admin.cargando, ix.datos, setParams]);
 
   const nombre = (f) => f.persona?.nombre ?? f.app.nombre;
   const correo = (f) => f.persona?.email ?? f.app.email;
