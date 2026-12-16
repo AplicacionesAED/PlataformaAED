@@ -456,8 +456,9 @@ export function PersonasEnApp({ app, admin, conectada }) {
       lista.push({ id: `p${u.id}`, persona: u, app: porCorreo.get(u.email.toLowerCase()) ?? null, conAcceso: u.activo, accesoId: o.accesoId, equipos: o.equipos });
     }
     // Cuentas de la app de gente sin acceso en el portal (no pueden entrar): se ven para desactivarlas.
+    // Las ya desactivadas no se listan: es quien salio de la app (su cuenta sigue guardada por si vuelve).
     for (const a of cuentas) {
-      if (vistos.has(a.email.toLowerCase())) continue;
+      if (vistos.has(a.email.toLowerCase()) || !a.activo) continue;
       lista.push({ id: `a${a.email}`, persona: delPortal.get(a.email.toLowerCase()) ?? null, app: a, conAcceso: false, accesoId: null, equipos: [] });
     }
     return lista.sort((x, y) => (x.persona?.nombre ?? x.app.nombre).localeCompare(y.persona?.nombre ?? y.app.nombre, 'es'));
@@ -961,7 +962,7 @@ export function PersonasEnApp({ app, admin, conectada }) {
           </section>
           {esquema && (
             <p className={s.sub}>
-              Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin usuario: créalo abriendo su fila o con «Asignar rol». Quien pierde el acceso queda desactivado en {app.nombre}.
+              Quien recibe {app.nombre} por un equipo o con «Agregar varios» queda sin usuario: créalo abriendo su fila o con «Asignar rol». Quien pierde el acceso queda desactivado en {app.nombre} y sale de esta lista; si lo recupera, vuelve con sus roles.
             </p>
           )}
         </div>

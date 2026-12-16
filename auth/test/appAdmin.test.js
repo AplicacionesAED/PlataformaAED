@@ -30,8 +30,10 @@ describe('administracion de apps desde el portal', () => {
         const llamada = { metodo: req.method, ruta: req.url.replace('/api/portal-admin', ''), llave: req.headers['x-portal-admin-key'], actor: req.headers['x-portal-actor'], cuerpo: cuerpo ? JSON.parse(cuerpo) : undefined };
         llamadas.push(llamada);
         const r = responder(llamada);
-        res.writeHead(r.status, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify(r.body));
+        setTimeout(() => {
+          res.writeHead(r.status, { 'Content-Type': 'application/json' });
+          res.end(JSON.stringify(r.body));
+        }, r.demora ?? 0);
       });
     });
     await new Promise((ok) => servidor.listen(0, '127.0.0.1', ok));
@@ -125,6 +127,22 @@ describe('administracion de apps desde el portal', () => {
     const reg = await Auditoria.findOne({ where: { accion: 'app.usuario.desactivar' } });
     assert.equal(reg.detalle.automatico, true);
     assert.equal(reg.actor_id, admin.id);
+  });
+
+  it('DELETE /accesos/:id responde cuando la app ya desactivo la cuenta', async () => {
+    const admin = await Usuario.create({ email: 'ti@aed.com.co', nombre: 'TI', es_admin: true });
+    const p = await Usuario.create({ email: 'ana@gmail.com', nombre: 'Ana' });
+    const directo = await acceso.conceder({ appId: await appId('cartera'), usuarioId: p.id }, ctx(admin));
+    await esperar();
+    llamadas = [];
+    const normal = responder;
+    responder = (l) => ({ ...normal(l), demora: 300 });
+    let fallo = null;
+    const res = { status: () => res, end: () => res };
+    await require('../src/modules/acceso/acceso.controller').revocar({ params: { id: directo.id }, usuario: admin, ip: '127.0.0.1', alcance: null }, res, (e) => (fallo = e));
+    assert.equal(fallo, null);
+    assert.deepEqual(rutas(), ['POST /usuarios/ana%40gmail.com/desactivar']);
+    assert.ok(await Auditoria.findOne({ where: { accion: 'app.usuario.desactivar' } }), 'sin esperar aparte: la app ya respondio');
   });
 
   it('sacar del equipo, borrar el equipo y desactivar a la persona desactivan; volver a darle acceso reactiva', async () => {
