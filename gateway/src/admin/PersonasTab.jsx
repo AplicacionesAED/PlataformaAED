@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, Power, Search, UserPlus, Users, AppWindow, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Power, Search, UserPlus, Users, AppWindow, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { useAuth } from '../auth/AuthContext.jsx';
 import { Aviso, Button, Campo, Cargando, Modal } from '../components/ui.jsx';
@@ -11,6 +11,7 @@ import { Cifra, Resumen } from './Resumen.jsx';
 import SelectorApp from './SelectorApp.jsx';
 import { SelectorAplicacion, SelectorEquipo } from './Selector.jsx';
 import { formatoFecha } from './useCarga.js';
+import { Encabezado, numero, ordenarLista, texto, useOrden } from './orden.jsx';
 import s from './Admin.module.css';
 
 // Como entra la persona, en una sola linea (la ficha muestra el detalle completo).
@@ -97,28 +98,13 @@ function ModalNueva({ abierto, onCerrar, onCreada }) {
 
 const POR_PAGINA = 50;
 
-// Columnas ordenables: valor a comparar y sentido del primer clic (fechas y conteos, de mayor a menor). Los vacios
-// (p. ej. nunca ha entrado) van siempre al final.
-const texto = (a, b) => a.localeCompare(b, 'es', { sensitivity: 'base' });
-const ORDEN = {
+// Columnas ordenables (ver orden.jsx).
+const columnasOrden = (ix) => ({
   nombre: { valor: (p) => p.nombre, comparar: texto, inicial: 'asc' },
-  estado: { valor: (p) => (p.activo ? 0 : 2) + (p.esAdmin ? 0 : 1), comparar: (a, b) => a - b, inicial: 'asc' },
-  apps: { valor: (p, ix) => ix.appsDe(p).length, comparar: (a, b) => a - b, inicial: 'desc' },
-  actividad: { valor: (p) => (p.ultimaActividad ? Date.parse(p.ultimaActividad) : null), comparar: (a, b) => a - b, inicial: 'desc' },
-};
-
-function Encabezado({ clave, orden, onOrdenar, children }) {
-  const activa = orden.clave === clave;
-  const Icono = !activa ? ArrowUpDown : orden.sentido === 'asc' ? ArrowUp : ArrowDown;
-  return (
-    <th scope="col" aria-sort={activa ? (orden.sentido === 'asc' ? 'ascending' : 'descending') : undefined}>
-      <button type="button" className={`${s.ordenBoton} ${activa ? s.ordenActivo : ''}`} onClick={() => onOrdenar(clave)}>
-        {children}
-        <Icono size={13} aria-hidden="true" />
-      </button>
-    </th>
-  );
-}
+  estado: { valor: (p) => (p.activo ? 0 : 2) + (p.esAdmin ? 0 : 1), comparar: numero, inicial: 'asc' },
+  apps: { valor: (p) => ix.appsDe(p).length, comparar: numero, inicial: 'desc' },
+  actividad: { valor: (p) => (p.ultimaActividad ? Date.parse(p.ultimaActividad) : null), comparar: numero, inicial: 'desc' },
+});
 
 const LOTE = {
   equipo: { titulo: 'Agregar a un equipo', boton: 'Agregar', icono: Users },
@@ -238,7 +224,9 @@ export default function PersonasTab() {
   const [avisoLote, setAvisoLote] = useState(null);
   const [appFiltro, setAppFiltro] = useState('');
   const [pagina, setPagina] = useState(1);
-  const [orden, setOrden] = useState({ clave: null, sentido: 'asc' });
+  const columnas = columnasOrden(ix);
+  const enc = useOrden(columnas, () => setPagina(1));
+  const { orden } = enc;
 
   const personas = ix.datos?.usuarios ?? [];
 
@@ -266,17 +254,8 @@ export default function PersonasTab() {
     // Filtro por aplicacion: quien la tiene asignada por cualquier camino (directo o equipo).
     const conApp = appFiltro ? (u) => ix.origenes(u).has(Number(appFiltro)) : () => true;
     const lista = personas.filter((u) => fn(u) && conApp(u) && coincide(q, u.nombre, u.email));
-    const col = ORDEN[orden.clave];
-    if (!col) return lista;
-    const signo = orden.sentido === 'asc' ? 1 : -1;
-    // Desempate por nombre para que el orden no salte al recargar.
-    return lista
-      .map((p) => ({ p, v: col.valor(p, ix) }))
-      .sort((a, b) => {
-        if (a.v == null || b.v == null) return a.v == null ? (b.v == null ? 0 : 1) : -1;
-        return signo * col.comparar(a.v, b.v) || texto(a.p.nombre, b.p.nombre);
-      })
-      .map((x) => x.p);
+    return ordenarLista(lista, columnas, orden, (a, b) => texto(a.nombre, b.nombre));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [personas, busqueda, filtro, filtros, appFiltro, ix, orden]);
 
   if (ix.cargando && !ix.datos) return <Cargando />;
@@ -318,16 +297,6 @@ export default function PersonasTab() {
     setPagina(1);
   };
   const seleccionadas = personas.filter((p) => seleccion.has(p.id));
-  // Primer clic: sentido inicial de la columna; segundo: el contrario; tercero: vuelve al orden normal (sin ordenar).
-  const ordenar = (clave) => {
-    setOrden((o) => {
-      if (o.clave !== clave) return { clave, sentido: ORDEN[clave].inicial };
-      if (o.sentido === ORDEN[clave].inicial) return { clave, sentido: o.sentido === 'asc' ? 'desc' : 'asc' };
-      return { clave: null, sentido: 'asc' };
-    });
-    setPagina(1);
-  };
-  const enc = { orden, onOrdenar: ordenar };
 
   const activas = personas.filter((p) => p.activo);
   const sinIngreso = activas.filter((p) => !p.ultimoLogin).length;

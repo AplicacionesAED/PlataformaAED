@@ -7,6 +7,7 @@ import { useDatos } from './datos.jsx';
 import { MiniApp } from './colores.jsx';
 import { nombreModulo } from './modulos.js';
 import { formatoCorto, formatoRelativo } from './useCarga.js';
+import { Encabezado, numero, ordenarLista, texto, useOrden } from './orden.jsx';
 import s from './Admin.module.css';
 
 // "45 min", "3 h", "2 h 10 min".
@@ -116,6 +117,16 @@ export function UsoPorModulo({ app }) {
     };
   }, [app.id, dias]);
 
+  // Columnas ordenables (ver orden.jsx); sin ordenar, como llegan (de mas a menos tiempo).
+  const columnas = {
+    modulo: { valor: (m) => nombreModulo(app.slug, m.modulo), comparar: texto, inicial: 'asc' },
+    tiempo: { valor: (m) => m.segundos, comparar: numero, inicial: 'desc' },
+    personas: { valor: (m) => m.personas, comparar: numero, inicial: 'desc' },
+    visitas: { valor: (m) => m.visitas, comparar: numero, inicial: 'desc' },
+    ultima: { valor: (m) => (m.ultima ? Date.parse(m.ultima) : null), comparar: numero, inicial: 'desc' },
+  };
+  const enc = useOrden(columnas);
+
   const datos = estado.datos;
   const total = datos?.modulos.reduce((n, m) => n + m.segundos, 0) ?? 0;
   return (
@@ -146,15 +157,15 @@ export function UsoPorModulo({ app }) {
           <table className={s.tabla}>
             <thead>
               <tr>
-                <th scope="col">Módulo</th>
-                <th scope="col">Tiempo de uso</th>
-                <th scope="col">Personas</th>
-                <th scope="col">Visitas</th>
-                <th scope="col">Último uso</th>
+                <Encabezado clave="modulo" {...enc}>Módulo</Encabezado>
+                <Encabezado clave="tiempo" {...enc}>Tiempo de uso</Encabezado>
+                <Encabezado clave="personas" {...enc}>Personas</Encabezado>
+                <Encabezado clave="visitas" {...enc}>Visitas</Encabezado>
+                <Encabezado clave="ultima" {...enc}>Último uso</Encabezado>
               </tr>
             </thead>
             <tbody>
-              {datos.modulos.map((m) => {
+              {ordenarLista(datos.modulos, columnas, enc.orden, (a, b) => b.segundos - a.segundos).map((m) => {
                 const parte = total ? Math.round((m.segundos / total) * 100) : 0;
                 return (
                   <tr key={m.modulo ?? ''}>

@@ -8,6 +8,7 @@ import { coincide, normalizar, useAbrirPersona, useDatos } from './datos.jsx';
 import { Avatar, MiniEquipo } from './colores.jsx';
 import { formatoMinutos } from './Uso.jsx';
 import { enLinea, formatoRelativo } from './useCarga.js';
+import { Encabezado, numero, ordenarLista, texto, useOrden } from './orden.jsx';
 import s from './Admin.module.css';
 
 // Administracion de usuarios y roles DENTRO de cada app (los datos viven en la app; el portal los lee y escribe por
@@ -502,10 +503,36 @@ export function PersonasEnApp({ app, admin, conectada }) {
     ['sin-acceso', 'Sin acceso en el portal', (f) => !f.conAcceso],
   ];
 
+  // Columnas ordenables (ver orden.jsx). Sin ordenar, la lista va por nombre.
+  const columnas = {
+    nombre: { valor: nombre, comparar: texto, inicial: 'asc' },
+    // Directo, gestionado, por equipo y, al final, sin acceso en el portal.
+    acceso: { valor: (f) => (!f.conAcceso ? 3 : !f.accesoId ? 2 : gestor(f.persona) ? 1 : 0), comparar: numero, inicial: 'asc' },
+    rol: { valor: (f) => f.app?.roles.join(', ') || null, comparar: texto, inicial: 'asc' },
+    estado: { valor: (f) => (esquema ? (f.app ? (f.app.activo ? 0 : 1) : 2) : f.persona.activo ? 0 : 1), comparar: numero, inicial: 'asc' },
+    // En linea en esta app va primero; luego por la ultima vez que la uso.
+    uso: {
+      valor: (f) => {
+        if (!f.persona) return null;
+        if (enLinea(f.persona) && f.persona.ultimaAppId === app.id) return Number.MAX_SAFE_INTEGER;
+        const uso = ix.usoDe(f.persona.id, app.id);
+        return uso ? Date.parse(uso.ultima) : null;
+      },
+      comparar: numero,
+      inicial: 'desc',
+    },
+  };
+  const enc = useOrden(columnas, () => setPagina(1));
+
   const n = normalizar(q.trim());
   const fe = estados.find((e) => e[0] === estado)?.[2] ?? (() => true);
   const fv = vias.find((v) => v[0] === via)?.[2] ?? (() => true);
-  const filtradas = filas.filter((f) => fe(f) && fv(f) && (!rol || f.app?.roles.includes(rol)) && coincide(n, nombre(f), correo(f), ...(f.app?.roles ?? [])));
+  const filtradas = ordenarLista(
+    filas.filter((f) => fe(f) && fv(f) && (!rol || f.app?.roles.includes(rol)) && coincide(n, nombre(f), correo(f), ...(f.app?.roles ?? []))),
+    columnas,
+    enc.orden,
+    (a, b) => texto(nombre(a), nombre(b))
+  );
 
   if (conectada && admin.cargando && !admin.esquema) return <Cargando texto={`Cargando las personas de ${app.nombre}…`} />;
 
@@ -874,11 +901,11 @@ export function PersonasEnApp({ app, admin, conectada }) {
                     <th scope="col" className={s.celdaMarca}>
                       <input type="checkbox" checked={paginaMarcada} onChange={alternarPagina} disabled={!visibles.length} aria-label="Seleccionar las personas de esta página" />
                     </th>
-                    <th scope="col">Persona</th>
-                    <th scope="col">Acceso</th>
-                    {esquema && <th scope="col">{esquema.rolMultiple ? 'Roles' : 'Rol'}</th>}
-                    <th scope="col">{esquema ? `En ${app.nombre}` : 'En el portal'}</th>
-                    <th scope="col" title="Última vez que la usó; debajo, días y tiempo de uso en los últimos 30 días">Último uso</th>
+                    <Encabezado clave="nombre" {...enc}>Persona</Encabezado>
+                    <Encabezado clave="acceso" {...enc}>Acceso</Encabezado>
+                    {esquema && <Encabezado clave="rol" {...enc}>{esquema.rolMultiple ? 'Roles' : 'Rol'}</Encabezado>}
+                    <Encabezado clave="estado" {...enc}>{esquema ? `En ${app.nombre}` : 'En el portal'}</Encabezado>
+                    <Encabezado clave="uso" {...enc} title="Última vez que la usó; debajo, días y tiempo de uso en los últimos 30 días">Último uso</Encabezado>
                     <th scope="col">
                       <span className={s.soloLectores}>Abrir</span>
                     </th>
