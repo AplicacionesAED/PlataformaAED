@@ -35,7 +35,19 @@ const COMUNES = {
 
 const POR_APP = {
   portal: { admin: 'Administración', aplicaciones: 'Aplicaciones', personas: 'Personas', equipos: 'Equipos' },
-  cartera: { 'cartera-mora': 'Cartera en mora', oliv: 'Oliv', hojas: 'Hojas', apartamento: 'Apartamento', frentes: 'Frentes' },
+  cartera: {
+    'cartera-mora': 'Cartera en mora',
+    oliv: 'Oliv',
+    hojas: 'Hojas',
+    apartamento: 'Apartamento',
+    frentes: 'Frentes',
+    // Pestañas (?vista=)
+    conciliacion: 'Conciliación',
+    contraentrega: 'Saldo contraentrega',
+    cotizaciones: 'Cotizaciones y pagos',
+    documentos: 'Documentos y negociación',
+    graficas: 'Gráfica',
+  },
   solicitudes: {
     'solicitudes-directas': 'Solicitudes directas',
     'solicitudes-indirectas': 'Solicitudes indirectas',
@@ -46,6 +58,18 @@ const POR_APP = {
     cuadro: 'Cuadro',
     tablero: 'Tablero',
     imprimir: 'Imprimir',
+    // Pestañas del detalle (?vista=) y pasos del formulario (?paso=)
+    cronograma: 'Cronograma',
+    documentos: 'Documentos',
+    historial: 'Historial de seguimiento',
+    quien: 'Quién y dónde',
+    que: 'Qué se contrata',
+    valor: 'Valor y soporte',
+    otrosis: 'Otrosís históricos',
+    revisar: 'Revisar y enviar',
+    mensual: 'Informe mensual',
+    pdf: 'PDF',
+    historico: 'Base histórica',
   },
   hrsm: {
     'mi-equipo': 'Mi equipo',

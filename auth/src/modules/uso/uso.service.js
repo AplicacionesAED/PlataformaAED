@@ -34,17 +34,31 @@ const tramos = (ruta) => (typeof ruta === 'string' ? ruta.split('?')[0].split('/
 // Un tramo con algun digito es un id o una referencia (12, 3f9a..., apto-101), no una seccion. Debe coincidir con tramo() de
 // gateway/public/actividad.js, que decide cuando empieza otra visita.
 const esId = (tramo) => /\d/.test(tramo);
-const NIVELES = 3;
+const NIVELES = 4;
 
-// App, modulo y ruta de una direccion. El modulo son hasta tres tramos sin ids: /cartera/oliv/negocios/12 -> Cartera,
-// "oliv/negocios"; /hrsm/empleados/5/perfil/vacaciones -> "empleados/perfil/vacaciones". La ruta es la direccion dentro de
-// la app con los ids cambiados por :id (/oliv/negocios/:id). En el portal (/admin/personas) la app es NULL.
+// Pestaña o paso que la app refleja en la direccion (?vista=conciliacion, ?paso=valor): cuenta como una parte mas de la
+// pagina. Solo estos parametros y solo palabras (los filtros y busquedas no llegan aqui: actividad.js no los manda).
+const PARAMETROS_VISTA = ['vista', 'paso'];
+const esVista = (v) => /^[a-z][a-z-]{0,39}$/.test(v);
+function vistas(ruta) {
+  const consulta = typeof ruta === 'string' ? ruta.split('?')[1] : null;
+  if (!consulta) return [];
+  const p = new URLSearchParams(consulta);
+  return PARAMETROS_VISTA.map((n) => [n, (p.get(n) || '').toLowerCase()]).filter(([, v]) => esVista(v));
+}
+
+// App, modulo y ruta de una direccion. El modulo son hasta cuatro tramos sin ids, mas la vista: /cartera/oliv/negocios/12
+// -> Cartera, "oliv/negocios"; /hrsm/empleados/5/perfil/vacaciones -> "empleados/perfil/vacaciones";
+// /cartera/negocios/12?vista=conciliacion -> "negocios/conciliacion". La ruta es la direccion dentro de la app con los ids
+// cambiados por :id y la vista al final (/oliv/negocios/:id?vista=conciliacion). En el portal (/admin/personas) la app es NULL.
 async function ubicar(ruta) {
   const t = tramos(ruta);
   const appId = t[0] ? await appPorSlug(t[0]) : null;
   const dentro = appId ? t.slice(1) : t;
-  const modulo = dentro.filter((x) => !esId(x)).slice(0, NIVELES).join('/').slice(0, 60) || null;
-  const rutaLimpia = dentro.length ? `/${dentro.map((x) => (esId(x) ? ':id' : x)).join('/')}`.slice(0, 200) : null;
+  const v = vistas(ruta);
+  const modulo = [...dentro.filter((x) => !esId(x)), ...v.map(([, x]) => x)].slice(0, NIVELES).join('/').slice(0, 60) || null;
+  const consulta = v.length ? `?${new URLSearchParams(v).toString()}` : '';
+  const rutaLimpia = dentro.length || consulta ? `/${dentro.map((x) => (esId(x) ? ':id' : x)).join('/')}${consulta}`.slice(0, 200) : null;
   return { appId, modulo, ruta: rutaLimpia };
 }
 

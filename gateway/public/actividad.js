@@ -37,18 +37,43 @@
     return texto;
   }
 
-  // App y modulo de la ruta: la app y hasta tres tramos sin ids (un tramo con algun digito es un id), como ubicar() en
-  // auth/src/modules/uso/uso.service.js. /cartera/oliv/negocios/12 -> "cartera/oliv/negocios". Si cambia sin recargar,
-  // empieza otra visita.
+  // Pestaña o paso que la app refleja en la direccion (?vista=conciliacion, ?paso=valor): parte de la pagina. Solo se
+  // mandan estos parametros y solo si son una palabra; el resto de la consulta (filtros, busquedas) nunca sale de aqui.
+  var PARAMETROS_VISTA = ['vista', 'paso'];
+  function vistas() {
+    var p = new URLSearchParams(location.search);
+    var lista = [];
+    PARAMETROS_VISTA.forEach(function (n) {
+      var v = (p.get(n) || '').toLowerCase();
+      if (/^[a-z][a-z-]{0,39}$/.test(v)) lista.push([n, v]);
+    });
+    return lista;
+  }
+
+  // Direccion que se avisa: la ruta y, si hay, la vista (/cartera/negocios/12?vista=conciliacion).
+  function rutaActual() {
+    var v = vistas();
+    return v.length ? location.pathname + '?' + new URLSearchParams(v).toString() : location.pathname;
+  }
+
+  // App y modulo de la direccion: la app y hasta cuatro tramos sin ids (un tramo con algun digito es un id), mas la vista,
+  // como ubicar() en auth/src/modules/uso/uso.service.js. /cartera/oliv/negocios/12 -> "cartera/oliv/negocios";
+  // /cartera/negocios/12?vista=conciliacion -> "cartera/negocios/conciliacion". Si cambia sin recargar, empieza otra visita.
   function tramo(ruta) {
-    return ruta
+    var partes = ruta.split('?');
+    var t = partes[0]
       .toLowerCase()
       .split('/')
-      .filter(function (t) {
-        return t && !/\d/.test(t);
-      })
-      .slice(0, 4)
-      .join('/');
+      .filter(function (x) {
+        return x && !/\d/.test(x);
+      });
+    var app = t.shift();
+    if (partes[1]) {
+      new URLSearchParams(partes[1]).forEach(function (v) {
+        t.push(v);
+      });
+    }
+    return [app].concat(t.slice(0, 4)).join('/');
   }
 
   function enUso() {
@@ -83,7 +108,7 @@
 
   function revisar() {
     medir();
-    var ruta = location.pathname;
+    var ruta = rutaActual();
     // Cambio de modulo dentro de la app (navegacion sin recargar): se cierra esa visita.
     if (visita && tramo(ruta) !== tramoVisita) {
       avisar(!usando);

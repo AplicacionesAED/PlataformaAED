@@ -349,6 +349,22 @@ describe('portal-auth (HTTP)', () => {
       assert.deepEqual(modulos[1].partes, []);
     });
 
+    it('la pestaña o el paso de la dirección (?vista=, ?paso=) cuenta como parte de la página; lo demás de la consulta no', async () => {
+      await persona('ana@gmail.test');
+      const { c: a } = await entrar('ana@gmail.test');
+      await a.post('/api/auth/actividad', { ruta: '/cartera/negocios/12?vista=conciliacion', visita: 'visita-a001', segundos: 5 });
+      await a.post('/api/auth/actividad', { ruta: '/solicitudes/solicitudes-directas/nueva/orden-servicio?paso=valor', visita: 'visita-a002', segundos: 5 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/cartera-mora?buscar=Ana&vista=Mal%20Escrita', visita: 'visita-a003', segundos: 5 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/negocios?vista=tab-2', visita: 'visita-a004', segundos: 5 });
+      const filas = await db.query('SELECT modulo, ruta FROM visitas ORDER BY id', { type: 'SELECT' });
+      assert.deepEqual(filas.map((f) => [f.modulo, f.ruta]), [
+        ['negocios/conciliacion', '/negocios/:id?vista=conciliacion'],
+        ['solicitudes-directas/nueva/orden-servicio/valor', '/solicitudes-directas/nueva/orden-servicio?paso=valor'],
+        ['cartera-mora', '/cartera-mora'],
+        ['negocios', '/negocios'],
+      ]);
+    });
+
     it('el panel ve las visitas de una persona, la que empezó más reciente primero (solo administradores)', async () => {
       await persona('adm@gmail.test', { es_admin: true });
       const ana = await persona('ana@gmail.test');
