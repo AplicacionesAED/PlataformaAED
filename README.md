@@ -158,6 +158,12 @@ El bot de actas de Teams, ahora web app. Conectada igual que Cartera: ruta `/com
 4. Redeployar el gateway y probar `https://portal.aed-it.com/companion/`.
 5. En `/admin`, dar acceso a `companion` a las personas o equipos que la usan (con login activo, la tarjeta solo se ve con ese acceso).
 
+## Bitácora de Obra (en migración)
+
+Se está migrando al stack de las demás apps en un ambiente aparte (proyecto de Coolify "5. BITACORA DE OBRA", repo `AplicacionesAED/BitacoraObra`); la versión vieja sigue en `bitacorabaiakristal.aed-it.com`. Ruta `/bitacora/` en `gateway/nginx.conf.template` hacia ese ambiente de prueba (hasta 100 MB por envío: una bitácora se crea con todas sus fotos), tarjeta todavía "en desarrollo" con `slug`, `salud` y `href` en `gateway/src/apps.js`, slug `bitacora` en el login global (migración `auth/src/db/migrations/20261216020000-app-bitacora.js`) y en el importador (`IMPORT_DB_BITACORA`, copia su bcrypt de `"Usuario"."passwordHash"`). La app está en `PORTAL_AUTH=optional`; al pasarla a `required`, agregar la segunda barrera (`auth_request`) como en `/siger/`.
+
+**Orden de despliegue:** igual que Companion: la app compilada para `/bitacora/` primero, luego definir `BITACORA_UPSTREAM` en el Gateway **antes** de su redeploy (sin ella nginx no arranca y se cae todo el portal), y después el push que redeploya Portal Auth y Gateway.
+
 ## Tarjetas bloqueadas y orden
 
 El orden de las tarjetas en `gateway/src/apps.js` es el de los proyectos de Coolify (sin el número). Una app con `estado: 'disponible'` y `bloqueada: true` sigue en "Disponibles" pero su tarjeta no abre la app ("Acceso bloqueado", sin enlace). Es solo la tarjeta: la ruta del gateway (`/solicitudes/`, `/bases/`) sigue activa y se puede entrar escribiendo la URL. Hoy no hay ninguna bloqueada (Contrataciones se desbloqueó el 2026-11-18 y Bases Presupuestales el 2026-11-23). Para desbloquear una, borrar su línea `bloqueada: true`.

@@ -1,14 +1,15 @@
 // Importa al portal las personas ACTIVAS de cada app y les da acceso a las apps donde ya estaban activas, para que nadie pierda
 // acceso el dia del cambio. Solo LEE las bases de las apps (transaccion de solo lectura).
 //
-// Contrasenas: de RR.HH. (hrsm) y de Cartera, que usan el mismo bcrypt que el portal. Se copia su hash (y si debe cambiarla) a
+// Contrasenas: de RR.HH. (hrsm), de Cartera y de Bitacora de Obra, que usan el mismo bcrypt que el portal. Se copia su hash (y si debe cambiarla) a
 // quien no tenga ya contrasena en el portal y no sea de dominio corporativo: asi siguen entrando con la suya. Si una persona esta
 // en las dos, vale la primera que se lea (Cartera). Las demas apps no copian contrasenas.
 //
 // Simulacro por defecto: muestra que haria. Con --aplicar escribe en la base del portal (DATABASE_URL), de forma idempotente.
 //
 // Cada app se lee de una variable IMPORT_DB_<APP> con su cadena de conexion (ponerla en el shell, no en un archivo del repo):
-//   IMPORT_DB_SOLICITUDES, IMPORT_DB_CARTERA, IMPORT_DB_HRSM, IMPORT_DB_BASES, IMPORT_DB_COMERCIAL, IMPORT_DB_SIGER, IMPORT_DB_COMPANION
+//   IMPORT_DB_SOLICITUDES, IMPORT_DB_CARTERA, IMPORT_DB_HRSM, IMPORT_DB_BASES, IMPORT_DB_COMERCIAL, IMPORT_DB_SIGER, IMPORT_DB_COMPANION,
+//   IMPORT_DB_BITACORA
 // Las apps cuya variable falte se omiten. IMPORT_PGSSL=true si esas bases exigen SSL. --apps=hrsm,cartera limita las apps.
 // --correos=a@x.com,b@y.com limita a esas personas (el resto de cada app no se toca).
 //
@@ -18,7 +19,7 @@
 require('dotenv').config();
 const { Client } = require('pg');
 
-const TODAS = ['solicitudes', 'cartera', 'hrsm', 'bases', 'comercial', 'siger', 'companion'];
+const TODAS = ['solicitudes', 'cartera', 'hrsm', 'bases', 'comercial', 'siger', 'companion', 'bitacora'];
 const filtro = process.argv.find((a) => a.startsWith('--apps='));
 const APPS = filtro ? filtro.slice(7).split(',').map((s) => s.trim()).filter((s) => TODAS.includes(s)) : TODAS;
 const aplicar = process.argv.includes('--aplicar');
@@ -37,6 +38,13 @@ async function leerPersonasActivas(slug, url) {
   await cliente.connect();
   try {
     await cliente.query('BEGIN READ ONLY');
+    // Bitacora de Obra viene de Prisma: tabla "Usuario", nombre y apellido aparte, bcrypt en "passwordHash" y sin cambio
+    // de contrasena pendiente.
+    if (slug === 'bitacora') {
+      const { rows } = await cliente.query(`SELECT email, trim(nombre || ' ' || apellido) AS nombre, "passwordHash" AS hash, FALSE AS debe FROM "Usuario" WHERE activo = TRUE`);
+      await cliente.query('ROLLBACK');
+      return rows;
+    }
     // Algunas apps (SIGER) borran con deleted_at ademas de desactivar con activo.
     const { rows: cols } = await cliente.query("SELECT 1 FROM information_schema.columns WHERE table_name = 'usuarios' AND column_name = 'deleted_at' AND table_schema = current_schema()");
     const sinBorrados = cols.length ? ' AND deleted_at IS NULL' : '';

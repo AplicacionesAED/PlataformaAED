@@ -64,12 +64,16 @@ export const APPS = [
   },
   {
     id: 'bitacora',
+    slug: 'bitacora',
+    salud: '/bitacora/api/health',
     acento: '#6b7280',
     nombre: 'Bitácora de Obra',
     area: 'Obra',
     descripcion: 'Registro diario de avances, novedades y eventos en obra.',
     icono: HardHat,
+    // En migracion (ambiente de prueba detras de /bitacora/): sigue en desarrollo hasta el corte.
     estado: 'proximamente',
+    href: '/bitacora/',
   },
   {
     id: 'comerciales',
