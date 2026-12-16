@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronRight, History, Lock, Search } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ChevronRight, History, Lock, Search, SlidersHorizontal } from 'lucide-react';
 import { APPS } from './apps.js';
 import { AUTH_ACTIVA, useAuth } from './auth/AuthContext.jsx';
 import { useAlertas } from './alertas.js';
@@ -104,7 +105,9 @@ function moverLuz(e) {
   e.currentTarget.style.setProperty('--my', `${e.clientY - r.top}px`);
 }
 
-function AppCard({ app, indice, estado }) {
+// `administrable`: quien la administra (administrador del portal o administracion delegada de esa app) ve un boton que lleva
+// directo a su pagina en la administracion. Va fuera del enlace de la tarjeta (un enlace no puede ir dentro de otro).
+function AppCard({ app, indice, estado, administrable }) {
   const Icono = app.icono;
   const disponible = app.estado === 'disponible';
   // Bloqueada: figura como disponible pero la tarjeta no abre la app (se sigue pudiendo entrar por URL).
@@ -132,28 +135,34 @@ function AppCard({ app, indice, estado }) {
   );
 
   const estilo = { '--acento': app.acento, '--i': indice };
-
-  if (disponible && !bloqueada) {
-    return (
+  const tarjeta = disponible && !bloqueada ? (
       <a
         className={`${styles.card} ${styles.cardLive}`}
-        href={app.href}
+        href={app.href}
         style={estilo}
         onPointerMove={moverLuz}
         onClick={() => guardarReciente(app.id)}
       >
         {contenido}
       </a>
+    ) : (
+      <div className={`${styles.card} ${styles.cardOff}`} style={estilo} aria-disabled="true">
+        {contenido}
+      </div>
     );
-  }
+  if (!administrable) return tarjeta;
   return (
-    <div className={`${styles.card} ${styles.cardOff}`} style={estilo} aria-disabled="true">
-      {contenido}
+    <div className={styles.cardCaja} style={estilo}>
+      {tarjeta}
+      <Link to={`/admin/aplicaciones/${app.slug}`} className={styles.cardAdmin} title={`Administrar ${app.nombre}`}>
+        <SlidersHorizontal size={14} strokeWidth={2.2} aria-hidden="true" />
+        Administrar
+      </Link>
     </div>
   );
 }
 
-function Seccion({ titulo, apps, salud }) {
+function Seccion({ titulo, apps, salud, administrable }) {
   if (apps.length === 0) return null;
   return (
     <section className={styles.section} aria-label={titulo ?? 'Disponibles'}>
@@ -165,7 +174,7 @@ function Seccion({ titulo, apps, salud }) {
       )}
       <div className={styles.grid}>
         {apps.map((app, i) => (
-          <AppCard key={app.id} app={app} indice={i} estado={salud[app.id]} />
+          <AppCard key={app.id} app={app} indice={i} estado={salud[app.id]} administrable={administrable(app)} />
         ))}
       </div>
     </section>
@@ -197,6 +206,7 @@ function Saludo({ apps, usuario }) {
 export default function App() {
   const auth = useAuth();
   const usuario = AUTH_ACTIVA ? auth?.usuario ?? null : null;
+  const administrable = (app) => Boolean(app.slug && (usuario?.esAdmin || usuario?.administra?.some((x) => x.slug === app.slug)));
   // Con login activo solo se ven las apps con acceso. Las "en desarrollo" solo las ven los administradores (2026-12-01).
   const apps = useMemo(
     () =>
@@ -329,8 +339,8 @@ export default function App() {
           <p className={styles.empty}>No hay aplicaciones que coincidan con la búsqueda.</p>
         ) : (
           <>
-            <Seccion apps={disponibles} salud={salud} />
-            <Seccion titulo="En desarrollo" apps={proximamente} salud={salud} />
+            <Seccion apps={disponibles} salud={salud} administrable={administrable} />
+            <Seccion titulo="En desarrollo" apps={proximamente} salud={salud} administrable={administrable} />
           </>
         )}
       </main>
