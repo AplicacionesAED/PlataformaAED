@@ -37,10 +37,18 @@
     return texto;
   }
 
-  // App y modulo de la ruta (/cartera/negocios/12 -> "cartera/negocios"): si cambia sin recargar, empieza otra visita.
+  // App y modulo de la ruta: la app y hasta tres tramos sin ids (un tramo con algun digito es un id), como ubicar() en
+  // auth/src/modules/uso/uso.service.js. /cartera/oliv/negocios/12 -> "cartera/oliv/negocios". Si cambia sin recargar,
+  // empieza otra visita.
   function tramo(ruta) {
-    var t = ruta.split('/').filter(Boolean);
-    return (t[0] || '') + '/' + (t[1] && !/^\d+$/.test(t[1]) ? t[1] : '');
+    return ruta
+      .toLowerCase()
+      .split('/')
+      .filter(function (t) {
+        return t && !/\d/.test(t);
+      })
+      .slice(0, 4)
+      .join('/');
   }
 
   function enUso() {

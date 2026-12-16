@@ -321,6 +321,34 @@ describe('portal-auth (HTTP)', () => {
       void ana;
     });
 
+    it('el uso por módulo distingue subsecciones (sin ids), guarda la ruta y deja fuera el login', async () => {
+      await persona('adm@gmail.test', { es_admin: true });
+      await persona('ana@gmail.test');
+      await persona('beto@gmail.test');
+      const cartera = await idDe('cartera');
+      const { c: a } = await entrar('ana@gmail.test');
+      const { c: b } = await entrar('beto@gmail.test');
+      await a.post('/api/auth/actividad', { ruta: '/cartera/oliv/negocios/12', visita: 'visita-a001', segundos: 50 });
+      await b.post('/api/auth/actividad', { ruta: '/cartera/oliv/encargos/3/hojas/7', visita: 'visita-b001', segundos: 30 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/oliv/encargos', visita: 'visita-a002', segundos: 20 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/fiducia/APTO-101', visita: 'visita-a003', segundos: 15 });
+      await a.post('/api/auth/actividad', { ruta: '/cartera/login', visita: 'visita-a004', segundos: 10 });
+      const filas = await db.query('SELECT modulo, ruta FROM visitas ORDER BY id', { type: 'SELECT' });
+      assert.deepEqual(filas.map((f) => [f.modulo, f.ruta]), [
+        ['oliv/negocios', '/oliv/negocios/:id'],
+        ['oliv/encargos/hojas', '/oliv/encargos/:id/hojas/:id'],
+        ['oliv/encargos', '/oliv/encargos'],
+        ['fiducia', '/fiducia/:id'],
+        ['login', '/login'],
+      ]);
+      const { c } = await entrar('adm@gmail.test');
+      const { modulos } = (await c.get(`/api/usuarios/uso/apps/${cartera}/modulos?dias=7`)).body.data;
+      // Seccion con sus partes (personas distintas por seccion, no la suma de las partes); el login no aparece.
+      assert.deepEqual(modulos.map((m) => [m.modulo, m.segundos, m.personas, m.visitas]), [['oliv', 100, 2, 3], ['fiducia', 15, 1, 1]]);
+      assert.deepEqual(modulos[0].partes.map((m) => [m.modulo, m.segundos, m.personas]), [['oliv/negocios', 50, 1], ['oliv/encargos/hojas', 30, 1], ['oliv/encargos', 20, 1]]);
+      assert.deepEqual(modulos[1].partes, []);
+    });
+
     it('el panel ve las visitas de una persona, la que empezó más reciente primero (solo administradores)', async () => {
       await persona('adm@gmail.test', { es_admin: true });
       const ana = await persona('ana@gmail.test');
@@ -330,7 +358,7 @@ describe('portal-auth (HTTP)', () => {
       const { c: adm } = await entrar('adm@gmail.test');
       const { status, body } = await adm.get(`/api/usuarios/${ana.id}/visitas`);
       assert.equal(status, 200);
-      assert.deepEqual(body.data.map((x) => [x.appId, x.modulo, x.segundos]), [[null, 'admin', 30], [await idDe('siger'), 'inspecciones', 40]]);
+      assert.deepEqual(body.data.map((x) => [x.appId, x.modulo, x.segundos]), [[null, 'admin/personas', 30], [await idDe('siger'), 'inspecciones', 40]]);
       assert.equal((await c.get(`/api/usuarios/${ana.id}/visitas`)).status, 403);
     });
 

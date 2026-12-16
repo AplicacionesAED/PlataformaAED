@@ -31,15 +31,25 @@ async function appPorSlug(slug) {
 
 const tramos = (ruta) => (typeof ruta === 'string' ? ruta.split('?')[0].split('/').filter(Boolean).map((t) => t.toLowerCase()) : []);
 
-// App y modulo de la ruta: /cartera/negocios/12 -> Cartera, "negocios". En el portal (/admin/personas) la app es NULL y el
-// modulo es el primer tramo. Un tramo que es un numero (un id) no es modulo.
+// Un tramo con algun digito es un id o una referencia (12, 3f9a..., apto-101), no una seccion. Debe coincidir con tramo() de
+// gateway/public/actividad.js, que decide cuando empieza otra visita.
+const esId = (tramo) => /\d/.test(tramo);
+const NIVELES = 3;
+
+// App, modulo y ruta de una direccion. El modulo son hasta tres tramos sin ids: /cartera/oliv/negocios/12 -> Cartera,
+// "oliv/negocios"; /hrsm/empleados/5/perfil/vacaciones -> "empleados/perfil/vacaciones". La ruta es la direccion dentro de
+// la app con los ids cambiados por :id (/oliv/negocios/:id). En el portal (/admin/personas) la app es NULL.
 async function ubicar(ruta) {
-  const [primero, segundo] = tramos(ruta);
-  const appId = primero ? await appPorSlug(primero) : null;
-  const tramo = appId ? segundo : primero;
-  const modulo = tramo && !/^\d+$/.test(tramo) ? tramo.slice(0, 60) : null;
-  return { appId, modulo };
+  const t = tramos(ruta);
+  const appId = t[0] ? await appPorSlug(t[0]) : null;
+  const dentro = appId ? t.slice(1) : t;
+  const modulo = dentro.filter((x) => !esId(x)).slice(0, NIVELES).join('/').slice(0, 60) || null;
+  const rutaLimpia = dentro.length ? `/${dentro.map((x) => (esId(x) ? ':id' : x)).join('/')}`.slice(0, 200) : null;
+  return { appId, modulo, ruta: rutaLimpia };
 }
+
+// Paginas de entrada y de cuenta: no son trabajo en la app y no se muestran en el uso por modulo.
+const SIN_MODULO = ['login', 'cambiar-password', 'accesos'];
 
 async function sumarUsoApp(usuarioId, appId, segundos, ahora, { viejo = false } = {}) {
   await sequelize.query(
@@ -62,7 +72,7 @@ async function podarVisitas(ahora) {
 
 // Registra un aviso de la persona: { ruta, segundos, visita }. Devuelve los segundos que se contaron.
 async function registrar(usuario, { ruta, segundos, visita } = {}, ahora = new Date()) {
-  const { appId, modulo } = await ubicar(ruta);
+  const { appId, modulo, ruta: rutaLimpia } = await ubicar(ruta);
   if (usuario.ultima_app_id !== appId) await Usuario.update({ ultima_app_id: appId }, { where: { id: usuario.id } });
 
   if (!Number.isFinite(segundos) || !visita) {
@@ -81,25 +91,33 @@ async function registrar(usuario, { ruta, segundos, visita } = {}, ahora = new D
   await sequelize.query(
     previa
       ? `UPDATE visitas SET fin = :ahora, segundos = segundos + :contados WHERE usuario_id = :usuarioId AND clave = :visita`
-      : `INSERT INTO visitas (usuario_id, clave, app_id, modulo, inicio, fin, segundos)
-         VALUES (:usuarioId, :visita, :appId, :modulo, :inicio, :ahora, :contados)
+      : `INSERT INTO visitas (usuario_id, clave, app_id, modulo, ruta, inicio, fin, segundos)
+         VALUES (:usuarioId, :visita, :appId, :modulo, :ruta, :inicio, :ahora, :contados)
          ON CONFLICT (usuario_id, clave) DO UPDATE SET fin = :ahora, segundos = visitas.segundos + :contados`,
-    { replacements: { usuarioId: usuario.id, visita, appId, modulo, ahora, contados, inicio: new Date(ahora.getTime() - contados * 1000) } }
+    { replacements: { usuarioId: usuario.id, visita, appId, modulo, ruta: rutaLimpia, ahora, contados, inicio: new Date(ahora.getTime() - contados * 1000) } }
   );
   if (appId && contados > 0) await sumarUsoApp(usuario.id, appId, contados, ahora);
   await podarVisitas(ahora);
   return contados;
 }
 
-// Uso de una app por modulo en los ultimos `dias` (de las visitas): tiempo, personas distintas, visitas y la ultima vez.
-// `desde` = la visita mas vieja registrada de la app (antes de eso no hay datos por modulo).
+// Uso de una app por seccion (primer nivel del modulo) en los ultimos `dias` (de las visitas): tiempo, personas distintas,
+// visitas y la ultima vez; `partes` trae lo mismo por modulo completo (oliv/negocios, oliv/encargos...) cuando la seccion
+// tiene subsecciones. `desde` = la visita mas vieja registrada de la app (antes de eso no hay datos por modulo).
 async function modulos(appId, { dias = 30 } = {}) {
   const desde = new Date(Date.now() - dias * 24 * 60 * 60 * 1000);
-  const filas = await sequelize.query(
-    `SELECT modulo, SUM(segundos)::int AS segundos, COUNT(DISTINCT usuario_id)::int AS personas, COUNT(*)::int AS visitas, MAX(fin) AS ultima
-     FROM visitas WHERE app_id = :appId AND inicio >= :desde GROUP BY modulo ORDER BY SUM(segundos) DESC`,
-    { replacements: { appId, desde }, type: QueryTypes.SELECT }
-  );
+  const consulta = (columna) =>
+    sequelize.query(
+      `SELECT ${columna} AS modulo, SUM(segundos)::int AS segundos, COUNT(DISTINCT usuario_id)::int AS personas, COUNT(*)::int AS visitas, MAX(fin) AS ultima
+       FROM visitas WHERE app_id = :appId AND inicio >= :desde AND COALESCE(split_part(modulo, '/', 1), '') NOT IN (:fuera)
+       GROUP BY 1 ORDER BY SUM(segundos) DESC`,
+      { replacements: { appId, desde, fuera: SIN_MODULO }, type: QueryTypes.SELECT }
+    );
+  const [secciones, completos] = await Promise.all([consulta("NULLIF(split_part(modulo, '/', 1), '')"), consulta('modulo')]);
+  const filas = secciones.map((s) => {
+    const partes = completos.filter((m) => (m.modulo?.split('/')[0] ?? null) === s.modulo);
+    return { ...s, partes: partes.length > 1 || (partes[0] && partes[0].modulo !== s.modulo) ? partes : [] };
+  });
   const [primera] = await sequelize.query(`SELECT MIN(inicio) AS desde FROM visitas WHERE app_id = :appId`, {
     replacements: { appId },
     type: QueryTypes.SELECT,
@@ -110,7 +128,7 @@ async function modulos(appId, { dias = 30 } = {}) {
 // Visitas de una persona en los ultimos `dias`, la mas reciente primero.
 async function visitas(usuarioId, { dias = 7, limite = 60 } = {}) {
   return sequelize.query(
-    `SELECT id, app_id AS "appId", modulo, inicio, fin, segundos FROM visitas
+    `SELECT id, app_id AS "appId", modulo, ruta, inicio, fin, segundos FROM visitas
      WHERE usuario_id = :usuarioId AND inicio >= :desde ORDER BY inicio DESC LIMIT :limite`,
     { replacements: { usuarioId, desde: new Date(Date.now() - dias * 24 * 60 * 60 * 1000), limite }, type: QueryTypes.SELECT }
   );

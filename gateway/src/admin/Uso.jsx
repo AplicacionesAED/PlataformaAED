@@ -1,11 +1,12 @@
 // Uso de las apps (latido de actividad, ver gateway/public/actividad.js): cuando la uso cada persona y cuanto. El portal
 // empezo a registrarlo el 2026-12-02; antes de eso no hay datos.
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useState } from 'react';
+import { ChevronRight } from 'lucide-react';
 import { api } from '../api/client.js';
 import { Aviso, Cargando } from '../components/ui.jsx';
 import { useDatos } from './datos.jsx';
 import { MiniApp } from './colores.jsx';
-import { nombreModulo } from './modulos.js';
+import { nombreModulo, nombreParte } from './modulos.js';
 import { formatoCorto, formatoRelativo } from './useCarga.js';
 import { Encabezado, numero, ordenarLista, texto, useOrden } from './orden.jsx';
 import s from './Admin.module.css';
@@ -99,11 +100,43 @@ export function Visitas({ persona }) {
   );
 }
 
-// Uso de una app por modulo (pestaña Uso de la pagina de la app): que partes se usan, cuanto y por cuantas personas.
+// Tiempo (con su parte del total de la app), personas, visitas y ultimo uso de una fila del uso por modulo.
+function CeldasUso({ m, total }) {
+  const parte = total ? Math.round((m.segundos / total) * 100) : 0;
+  return (
+    <>
+      <td>
+        <span className={s.filaAppProporcion} role="img" aria-label={`${formatoSegundos(m.segundos)}, ${parte} % del tiempo`}>
+          <span className={s.filaAppCifras}>
+            <strong>{formatoSegundos(m.segundos)}</strong>
+            <span>{parte} %</span>
+          </span>
+          <span className={s.barraProgreso}>
+            <span style={{ width: `${parte}%` }} />
+          </span>
+        </span>
+      </td>
+      <td>{m.personas}</td>
+      <td>{m.visitas}</td>
+      <td>{formatoRelativo(m.ultima)}</td>
+    </>
+  );
+}
+
+// Uso de una app por modulo (pestaña Uso de la pagina de la app): que partes se usan, cuanto y por cuantas personas. Cada
+// seccion se despliega en sus subsecciones (Oliv › Negocios, Oliv › Encargos...) cuando las tiene.
 const PERIODOS = [7, 30, 90];
 export function UsoPorModulo({ app }) {
   const [dias, setDias] = useState(30);
   const [estado, setEstado] = useState({ datos: null, error: null });
+  const [abiertas, setAbiertas] = useState(() => new Set());
+  const alternar = (modulo) =>
+    setAbiertas((x) => {
+      const n = new Set(x);
+      if (n.has(modulo)) n.delete(modulo);
+      else n.add(modulo);
+      return n;
+    });
 
   useEffect(() => {
     let vigente = true;
@@ -166,27 +199,32 @@ export function UsoPorModulo({ app }) {
             </thead>
             <tbody>
               {ordenarLista(datos.modulos, columnas, enc.orden, (a, b) => b.segundos - a.segundos).map((m) => {
-                const parte = total ? Math.round((m.segundos / total) * 100) : 0;
+                const abierta = abiertas.has(m.modulo);
+                const partes = m.partes ?? [];
                 return (
-                  <tr key={m.modulo ?? ''}>
-                    <td>
-                      <strong>{nombreModulo(app.slug, m.modulo)}</strong>
-                    </td>
-                    <td>
-                      <span className={s.filaAppProporcion} role="img" aria-label={`${formatoSegundos(m.segundos)}, ${parte} % del tiempo`}>
-                        <span className={s.filaAppCifras}>
-                          <strong>{formatoSegundos(m.segundos)}</strong>
-                          <span>{parte} %</span>
-                        </span>
-                        <span className={s.barraProgreso}>
-                          <span style={{ width: `${parte}%` }} />
-                        </span>
-                      </span>
-                    </td>
-                    <td>{m.personas}</td>
-                    <td>{m.visitas}</td>
-                    <td>{formatoRelativo(m.ultima)}</td>
-                  </tr>
+                  <Fragment key={m.modulo ?? ''}>
+                    <tr>
+                      <td>
+                        {partes.length ? (
+                          <button type="button" className={s.desplegarSeccion} aria-expanded={abierta} onClick={() => alternar(m.modulo)}>
+                            <ChevronRight size={16} aria-hidden="true" />
+                            <strong>{nombreModulo(app.slug, m.modulo)}</strong>
+                            <span className={s.sub}>{partes.length} {partes.length === 1 ? 'parte' : 'partes'}</span>
+                          </button>
+                        ) : (
+                          <strong className={s.seccionSinPartes}>{nombreModulo(app.slug, m.modulo)}</strong>
+                        )}
+                      </td>
+                      <CeldasUso m={m} total={total} />
+                    </tr>
+                    {abierta &&
+                      ordenarLista(partes, columnas, enc.orden, (a, b) => b.segundos - a.segundos).map((p) => (
+                        <tr key={p.modulo} className={s.filaParte}>
+                          <td>{nombreParte(app.slug, p.modulo)}</td>
+                          <CeldasUso m={p} total={total} />
+                        </tr>
+                      ))}
+                  </Fragment>
                 );
               })}
             </tbody>
