@@ -388,8 +388,8 @@ server {
 
     # Mismo patron que Cartera: BITACORA_UPSTREAM es el DOMINIO PUBLICO de la app en Coolify (sin https://), compilada para
     # vivir bajo /bitacora/ (build-arg VITE_BASE_PATH=/bitacora/). Durante la migracion apunta al ambiente de prueba (proyecto
-    # "5. BITACORA DE OBRA"). Todavia sin segunda barrera: la app esta en PORTAL_AUTH=optional y su login propio usa Bearer;
-    # agregar el auth_request (como /siger/) al pasarla a required.
+    # "5. BITACORA DE OBRA"), en PORTAL_AUTH=required desde el 2026-12-16. /bitacora/uploads/ (fotos) no pasa por la segunda
+    # barrera: no esta bajo /api (se protege al pasar las fotos a Drive con sesion, en la migracion).
     location /bitacora/ {
         # Una bitacora se crea en un solo envio con las fotos de todas sus actividades (5 MB cada una).
         client_max_body_size 100m;
@@ -404,6 +404,12 @@ server {
         proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
         proxy_set_header X-Forwarded-Proto $scheme;
         proxy_cookie_path / /bitacora/;
+        # Segunda barrera (ver /_verificar arriba): solo la API, salvo /auth/* y /health.
+        set $gw_app bitacora;
+        set $gw_ruta $uri;
+        auth_request /_verificar;
+        error_page 401 = @gw_401;
+        error_page 403 = @gw_403;
     }
 
     # --- Los demas proyectos se agregan aca con el mismo patron, uno por
