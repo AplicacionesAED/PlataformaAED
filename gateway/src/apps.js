@@ -13,8 +13,6 @@ import {
 // (ver README.md). `salud`: healthcheck de la app por el gateway (sin el, la tarjeta no muestra estado en vivo).
 // `slug`: nombre de la app en el servicio de login (auth/); con login activo la tarjeta solo se ve a quien tiene ese acceso.
 // `bloqueada: true` deja la tarjeta en Disponibles pero sin enlace: la app sigue accesible por URL.
-// `sesionPortal: true`: la app acepta la sesion del portal (PORTAL_AUTH=required); el panel ofrece entrar a ella como otra
-// persona (suplantacion). Las demas tienen su propio login todavia.
 export const APPS = [
   {
     id: 'solicitudes',
@@ -27,7 +25,6 @@ export const APPS = [
     icono: FileSignature,
     estado: 'disponible',
     href: '/solicitudes/',
-    sesionPortal: true,
   },
   {
     id: 'cartera',
@@ -40,7 +37,6 @@ export const APPS = [
     icono: Wallet,
     estado: 'disponible',
     href: '/cartera/',
-    sesionPortal: true,
   },
   {
     id: 'hrsm',
@@ -52,7 +48,6 @@ export const APPS = [
     icono: Users,
     estado: 'disponible',
     href: '/hrsm/',
-    sesionPortal: true,
     salud: '/hrsm/api/health',
   },
   {
@@ -66,7 +61,6 @@ export const APPS = [
     icono: Calculator,
     estado: 'disponible',
     href: '/bases/',
-    sesionPortal: true,
   },
   {
     id: 'bitacora',
@@ -100,7 +94,6 @@ export const APPS = [
     icono: Recycle,
     estado: 'disponible',
     href: '/siger/',
-    sesionPortal: true,
   },
   {
     id: 'companion',

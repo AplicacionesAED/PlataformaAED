@@ -47,11 +47,10 @@ export function AuthProvider({ children }) {
         return usuario;
       },
       // Suplantacion: entrar como otra persona y regresar. Tras cada cambio se recarga la pagina entera para que nada de la
-      // sesion anterior (datos de administracion, apps) quede en memoria. `destino`: la direccion de una app (/cartera/) para
-      // entrar directo a ella; sin destino, al inicio del portal.
-      suplantar: async (usuarioId, destino = null) => {
+      // sesion anterior (datos de administracion, apps) quede en memoria.
+      suplantar: async (usuarioId) => {
         await api.post('/auth/suplantar', { usuarioId });
-        window.location.assign(destino ?? import.meta.env.BASE_URL);
+        window.location.assign(import.meta.env.BASE_URL);
       },
       regresar: async () => {
         const suplantada = estado.usuario?.id;

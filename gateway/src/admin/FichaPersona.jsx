@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, KeyRound, LogIn, Plus, Power, ShieldCheck, ShieldOff, Users, X } from 'lucide-react';
-import { APPS } from '../apps.js';
 import { api } from '../api/client.js';
 import { nombrePropio } from '../nombrePropio.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -109,18 +108,12 @@ const TEXTO_CONFIRMAR = {
   reset: (p) => [`Restablecer la contraseña de ${p.nombre}`, 'Se generará una contraseña temporal nueva y se cerrarán sus sesiones. La anterior deja de servir.', 'Restablecer'],
   hacerAdmin: (p) => [`Hacer administrador a ${p.nombre}`, 'Podrá crear personas, dar y quitar accesos y ver la auditoría.', 'Hacer administrador'],
   quitarAdmin: (p) => [`Quitar administrador a ${p.nombre}`, 'Dejará de poder administrar el portal.', 'Quitar rol'],
-  suplantar: (p, app) => [
-    app ? `Entrar a ${app.nombre} como ${p.nombre}` : `Entrar como ${p.nombre}`,
-    app
-      ? `Se abrirá ${app.nombre} exactamente como la ve ${p.nombre}. Lo que hagas quedará a su nombre; el portal registra que fuiste tú. Tu sesión de administrador se cierra mientras tanto: para regresar, vuelve al portal y usa la franja de arriba. La sesión termina sola en máximo una hora.`
-      : `Verás el portal y las aplicaciones exactamente como ${p.nombre}. Lo que hagas en las aplicaciones quedará a su nombre; el portal registra que fuiste tú. Tu sesión de administrador se cierra mientras tanto: una franja arriba te permite regresar, y la sesión termina sola en máximo una hora.`,
-    app ? `Entrar a ${app.nombre}` : 'Entrar como esta persona',
+  suplantar: (p) => [
+    `Entrar como ${p.nombre}`,
+    `Verás el portal y las aplicaciones exactamente como ${p.nombre}. Lo que hagas en las aplicaciones quedará a su nombre; el portal registra que fuiste tú. Tu sesión de administrador se cierra mientras tanto: una franja arriba te permite regresar, y la sesión termina sola en máximo una hora.`,
+    'Entrar como esta persona',
   ],
 };
-
-// La app del inicio del portal: su direccion detras del gateway y si acepta la sesion del portal (sin eso, entrar como otra
-// persona no llega a la app: ahi se veria su propio login).
-const catalogoDe = (app) => APPS.find((x) => x.slug === app.slug);
 
 function Actividad({ persona, version }) {
   const ix = useDatos();
@@ -170,7 +163,6 @@ export default function FichaPersona({ id, onCerrar }) {
   const yo = auth.usuario;
   const ix = useDatos();
   const [confirmar, setConfirmar] = useState(null); // tipo
-  const [appEntrar, setAppEntrar] = useState(null); // app a la que se entra al suplantar (null = el portal)
   const [temporal, setTemporal] = useState(null);
   const [error, setError] = useState(null);
   const [trabajando, setTrabajando] = useState(false);
@@ -214,7 +206,7 @@ export default function FichaPersona({ id, onCerrar }) {
       else if (confirmar === 'suplantar') {
         setError(null);
         // Si sale bien, la pagina se recarga en el portal ya como esa persona.
-        await auth.suplantar(p.id, appEntrar ? catalogoDe(appEntrar).href : null).catch((err) => setError(err.message));
+        await auth.suplantar(p.id).catch((err) => setError(err.message));
       }
     } finally {
       setTrabajando(false);
@@ -254,13 +246,7 @@ export default function FichaPersona({ id, onCerrar }) {
   const abierto = Boolean(p);
   const soyYo = p?.id === yo.id;
   const origenes = p ? ix.origenes(p) : new Map();
-  const [tituloConf, cuerpoConf, botonConf] = confirmar && p ? TEXTO_CONFIRMAR[confirmar](p, appEntrar) : [];
-  // Solo personas activas que no son administradoras (el servicio aplica la misma regla).
-  const puedeSuplantar = Boolean(p?.activo && !p.esAdmin && !soyYo);
-  const entrarComo = (app) => {
-    setAppEntrar(app);
-    setConfirmar('suplantar');
-  };
+  const [tituloConf, cuerpoConf, botonConf] = confirmar && p ? TEXTO_CONFIRMAR[confirmar](p) : [];
   const susEquipos = p ? new Set(p.equipos.map((e) => e.id)) : new Set();
   const otrosEquipos = (ix.datos?.equipos ?? []).filter((e) => !susEquipos.has(e.id));
   // Aplicaciones: las que tiene (directas o por equipo) en la lista; las demas, en el selector para darlas.
@@ -286,8 +272,9 @@ export default function FichaPersona({ id, onCerrar }) {
             </div>
 
             <div className={s.fichaAcciones}>
-              {puedeSuplantar && (
-                <Button icono={LogIn} onClick={() => entrarComo(null)}>
+              {/* Solo personas activas que no son administradoras (el servicio aplica la misma regla). */}
+              {p.activo && !p.esAdmin && !soyYo && (
+                <Button icono={LogIn} onClick={() => setConfirmar('suplantar')}>
                   Entrar como esta persona
                 </Button>
               )}
@@ -348,10 +335,6 @@ export default function FichaPersona({ id, onCerrar }) {
                           <Insignia tono="info" icono={Users}>
                             Por {o.equipos.map((e) => e.nombre).join(', ')}
                           </Insignia>
-                        )}
-                        {/* Entrar directo a la app como esta persona. */}
-                        {puedeSuplantar && a.activa && catalogoDe(a)?.sesionPortal && (
-                          <BotonIcono icono={LogIn} etiqueta={`Entrar a ${a.nombre} como ${p.nombre}`} onClick={() => entrarComo(a)} />
                         )}
                         {o.accesoId ? (
                           <BotonIcono icono={X} etiqueta={`Quitar el acceso directo a ${a.nombre}`} disabled={pendientes.has(a.id)} onClick={() => alternarApp(a, o.accesoId)} />
