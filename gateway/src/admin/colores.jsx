@@ -24,7 +24,7 @@ export const iniciales = (nombre = '') => {
 // Tono de cada accion de la auditoria: ingresos en verde, fallos y alertas en rojo, cambios de administracion por tipo.
 export function tonoAccion(accion) {
   if (accion === 'login.ok') return 'ok';
-  if (accion === 'login.fallido' || accion === 'login.bloqueado' || accion === 'sesion.reuso' || accion === 'equipo.eliminar' || accion === 'acceso.revocar') return 'error';
+  if (accion === 'login.fallido' || accion === 'login.bloqueado' || accion === 'sesion.reuso' || accion === 'equipo.eliminar' || accion === 'acceso.revocar' || accion === 'usuario.eliminar') return 'error';
   if (accion.startsWith('acceso.') || accion.startsWith('sesion.suplantar')) return 'acceso';
   if (accion.startsWith('equipo.')) return 'equipo';
   if (accion.startsWith('usuario.') || accion.startsWith('password.')) return 'info';

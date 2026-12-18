@@ -17,5 +17,6 @@ router.post('/', validate(crearUsuarioSchema), controller.crear);
 router.patch('/:id', validate(idParam, 'params'), validate(actualizarUsuarioSchema), controller.actualizar);
 router.get('/:id/visitas', validate(idParam, 'params'), controller.visitas);
 router.post('/:id/reset-password', validate(idParam, 'params'), controller.resetearPassword);
+router.delete('/:id', validate(idParam, 'params'), controller.eliminar);
 
 module.exports = router;

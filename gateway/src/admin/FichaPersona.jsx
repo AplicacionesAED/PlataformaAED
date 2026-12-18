@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Check, Copy, KeyRound, LogIn, Plus, Power, ShieldCheck, ShieldOff, Users, X } from 'lucide-react';
+import { Check, Copy, KeyRound, LogIn, Plus, Power, ShieldCheck, ShieldOff, Trash2, Users, X } from 'lucide-react';
 import { api } from '../api/client.js';
 import { nombrePropio } from '../nombrePropio.js';
 import { useAuth } from '../auth/AuthContext.jsx';
@@ -101,10 +101,11 @@ export function InsigniasPersona({ p }) {
   );
 }
 
-const ICONO_CONFIRMAR = { desactivar: Power, reset: KeyRound, hacerAdmin: ShieldCheck, quitarAdmin: ShieldOff, suplantar: LogIn };
+const ICONO_CONFIRMAR = { desactivar: Power, eliminar: Trash2, reset: KeyRound, hacerAdmin: ShieldCheck, quitarAdmin: ShieldOff, suplantar: LogIn };
 
 const TEXTO_CONFIRMAR = {
   desactivar: (p) => [`Desactivar a ${p.nombre}`, 'Perderá el acceso al portal y a todas las aplicaciones en menos de una hora. Sus sesiones abiertas se cierran de inmediato.', 'Desactivar'],
+  eliminar: (p) => [`Eliminar a ${p.nombre}`, 'Se borra del portal para siempre: su cuenta, sus equipos y su historial de uso. La auditoría conserva lo que hizo. No se puede deshacer.', 'Eliminar'],
   reset: (p) => [`Restablecer la contraseña de ${p.nombre}`, 'Se generará una contraseña temporal nueva y se cerrarán sus sesiones. La anterior deja de servir.', 'Restablecer'],
   hacerAdmin: (p) => [`Hacer administrador a ${p.nombre}`, 'Podrá crear personas, dar y quitar accesos y ver la auditoría.', 'Hacer administrador'],
   quitarAdmin: (p) => [`Quitar administrador a ${p.nombre}`, 'Dejará de poder administrar el portal.', 'Quitar rol'],
@@ -201,6 +202,9 @@ export default function FichaPersona({ id, onCerrar }) {
           api.post(`/usuarios/${p.id}/reset-password`).then((r) => setTemporal({ titulo: 'Contraseña restablecida', email: p.email, password: r.passwordTemporal }))
         );
       } else if (confirmar === 'desactivar') await tras(api.patch(`/usuarios/${p.id}`, { activo: false }));
+      else if (confirmar === 'eliminar') {
+        if (await tras(api.delete(`/usuarios/${p.id}`))) onCerrar();
+      }
       else if (confirmar === 'hacerAdmin') await tras(api.patch(`/usuarios/${p.id}`, { esAdmin: true }));
       else if (confirmar === 'quitarAdmin') await tras(api.patch(`/usuarios/${p.id}`, { esAdmin: false }));
       else if (confirmar === 'suplantar') {
@@ -292,6 +296,13 @@ export default function FichaPersona({ id, onCerrar }) {
               >
                 {p.esAdmin ? 'Quitar administrador' : 'Hacer administrador'}
               </Button>
+              {/* Eliminar de verdad: solo sin ninguna aplicacion (directa o por equipo) y sin ser administrador; el servicio lo
+                  vuelve a revisar, incluidas las apps que administra. */}
+              {susApps.length === 0 && !p.esAdmin && !soyYo && (
+                <Button variante="secundario" icono={Trash2} onClick={() => setConfirmar('eliminar')}>
+                  Eliminar
+                </Button>
+              )}
               {p.activo ? (
                 <Button variante="secundario" icono={Power} disabled={soyYo} title={soyYo ? 'No puedes desactivarte a ti mismo' : undefined} onClick={() => setConfirmar('desactivar')}>
                   Desactivar
@@ -406,12 +417,12 @@ export default function FichaPersona({ id, onCerrar }) {
         onCerrar={() => setConfirmar(null)}
         titulo={tituloConf ?? ''}
         icono={ICONO_CONFIRMAR[confirmar]}
-        tono={confirmar === 'desactivar' ? 'peligro' : undefined}
+        tono={confirmar === 'desactivar' || confirmar === 'eliminar' ? 'peligro' : undefined}
         descripcion={p?.email}
         pie={
           <>
             <Button variante="secundario" onClick={() => setConfirmar(null)}>Cancelar</Button>
-            <Button variante={confirmar === 'desactivar' ? 'peligro' : 'primario'} icono={ICONO_CONFIRMAR[confirmar]} cargando={trabajando} onClick={ejecutar}>{botonConf}</Button>
+            <Button variante={confirmar === 'desactivar' || confirmar === 'eliminar' ? 'peligro' : 'primario'} icono={ICONO_CONFIRMAR[confirmar]} cargando={trabajando} onClick={ejecutar}>{botonConf}</Button>
           </>
         }
       >

@@ -2,7 +2,9 @@ const ApiError = require('../../utils/ApiError');
 const security = require('../../utils/security');
 const { generateRandomPassword } = require('../../utils/passwordRules');
 const { normalizarEmail, esDominioCorporativo } = require('../../utils/identidad');
-const { Usuario, Equipo } = require('../../models');
+const { QueryTypes } = require('sequelize');
+const sequelize = require('../../config/db');
+const { Usuario, Equipo, AppAdministrador } = require('../../models');
 const auditoria = require('../auditoria/auditoria.service');
 const { conSincronizacion } = require('../appAdmin/sincronizacion');
 const authService = require('../auth/auth.service');
@@ -116,4 +118,27 @@ async function resetearPassword(id, ctx) {
   return { passwordTemporal };
 }
 
-module.exports = { listar, actividad, crear, actualizar, resetearPassword, serializar, obtener };
+// Eliminar de verdad (2026-12-18): solo a quien no tiene ninguna app asignada (directa o por un equipo, este activa o no) ni
+// administra alguna, y no es administrador del portal. Sus sesiones, sus equipos y su uso se borran en cascada; la auditoria
+// conserva lo que hizo (actor_id queda nulo) y registra el borrado con su correo.
+async function eliminar(id, ctx) {
+  const usuario = await obtener(id);
+  if (usuario.id === ctx.actorId) throw new ApiError(409, 'No puedes eliminarte a ti mismo');
+  if (usuario.es_admin) throw new ApiError(409, 'Es administrador del portal: quítale ese rol antes de eliminarla');
+  const [{ apps }] = await sequelize.query(
+    `SELECT count(*)::int AS apps
+       FROM accesos x
+      WHERE x.usuario_id = :id
+         OR x.equipo_id IN (SELECT equipo_id FROM equipo_miembros WHERE usuario_id = :id)`,
+    { replacements: { id: usuario.id }, type: QueryTypes.SELECT }
+  );
+  const administra = await AppAdministrador.count({ where: { usuario_id: usuario.id } });
+  if (apps > 0 || administra > 0) {
+    throw new ApiError(409, 'Tiene aplicaciones asignadas: quítaselas (también las de sus equipos y las que administra) antes de eliminarla');
+  }
+  const { email, nombre } = usuario;
+  await usuario.destroy();
+  await auditoria.registrar({ ...ctx, accion: 'usuario.eliminar', entidad: 'usuario', entidadId: id, detalle: { email, nombre } });
+}
+
+module.exports = { listar, actividad, crear, actualizar, resetearPassword, eliminar, serializar, obtener };

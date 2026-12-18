@@ -14,6 +14,7 @@ export const ACCIONES = {
   'usuario.crear': 'Persona creada',
   'usuario.actualizar': 'Persona modificada',
   'usuario.reset-password': 'Contraseña restablecida',
+  'usuario.eliminar': 'Persona eliminada',
   'equipo.crear': 'Equipo creado',
   'equipo.actualizar': 'Equipo modificado',
   'equipo.eliminar': 'Equipo eliminado',
@@ -130,6 +131,9 @@ export function describir(f, ix) {
 
     case 'usuario.reset-password':
       return `${actor} restableció la contraseña de ${objetivo}: se generó una temporal que deberá cambiar al entrar, y se cerraron sus sesiones.`;
+
+    case 'usuario.eliminar':
+      return `${actor} eliminó del portal a ${d.nombre ? nombrePropio(d.nombre) : 'una persona'}${d.email ? ` (${d.email})` : ''}, que no tenía aplicaciones asignadas.`;
 
     case 'equipo.crear':
       return `${actor} creó el equipo ${d.nombre ?? equipo(f.entidad_id)}.`;

@@ -1,5 +1,5 @@
 const asyncHandler = require('../../utils/asyncHandler');
-const { ok, created } = require('../../utils/ApiResponse');
+const { ok, created, noContent } = require('../../utils/ApiResponse');
 const service = require('./usuario.service');
 const uso = require('../uso/uso.service');
 
@@ -21,5 +21,9 @@ const visitas = asyncHandler(async (req, res) => ok(res, await uso.visitas(Numbe
 const crear = asyncHandler(async (req, res) => created(res, await service.crear(req.body, ctx(req))));
 const actualizar = asyncHandler(async (req, res) => ok(res, await service.actualizar(req.params.id, req.body, ctx(req))));
 const resetearPassword = asyncHandler(async (req, res) => ok(res, await service.resetearPassword(req.params.id, ctx(req))));
+const eliminar = asyncHandler(async (req, res) => {
+  await service.eliminar(req.params.id, ctx(req));
+  return noContent(res);
+});
 
-module.exports = { listar, actividad, usoApps, usoPorModulo, visitas, crear, actualizar, resetearPassword, ctx };
+module.exports = { listar, actividad, usoApps, usoPorModulo, visitas, crear, actualizar, resetearPassword, eliminar, ctx };

@@ -1,5 +1,6 @@
 // Una persona del portal. La llave de identidad es `email` (siempre en minusculas, igual que en las apps). `password_hash`
-// es nulo si solo entra con Microsoft. Soft delete: activo=false, nunca se elimina fisicamente.
+// es nulo si solo entra con Microsoft. Baja normal: activo=false. Solo se elimina fisicamente quien no tiene ninguna app
+// asignada (usuario.service.js#eliminar, 2026-12-18).
 const { DataTypes } = require('sequelize');
 const sequelize = require('../../config/db');
 
